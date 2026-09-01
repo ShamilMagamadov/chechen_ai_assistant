@@ -338,6 +338,51 @@
   button.send:hover:not(:disabled) { background: var(--primary-dark); }
   button.send:disabled { opacity: 0.5; cursor: not-allowed; }
   .error { color: var(--danger); font-size: 13px; padding: 0 20px 12px; }
+
+  /* Denne blokken staar bevisst sist i stilarket (etter ALLE grunnregler
+     for header/input-row/knapper) -- CSS-cascaden lar senere-deklarerte
+     regler med lik spesifisitet vinne over tidligere, saa en mobil-
+     override tidligere i filen for samme selektor og media-bredde ville
+     bare blitt overstyrt igjen av grunnregelen lenger ned. */
+  @media (max-width: 860px) {
+    header {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 8px;
+      padding: 10px 14px;
+    }
+    .header-controls {
+      width: 100%;
+      flex-wrap: nowrap;
+    }
+    .mode-toggle {
+      flex: 1;
+      min-width: 0;
+    }
+    .mode-btn {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 6px;
+      white-space: nowrap;
+    }
+    .lang-flag-btn {
+      flex: 0 0 auto;
+    }
+    .input-row {
+      gap: 6px;
+      padding: 10px 14px;
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+    }
+    .input-row textarea {
+      font-size: 16px;
+    }
+    .mic-btn {
+      padding: 0 12px;
+    }
+    button.send {
+      padding: 0 14px;
+    }
+  }
 </style>
 </head>
 <body>
@@ -352,8 +397,8 @@
           <rect x="10.5" y="21" width="3" height="4.5" fill="var(--primary-dark)"/>
         </svg>
         <div class="brand-text">
-          <h1>Nohchiyn AI-assistent</h1>
-          <p class="subtitle">Lær tsjetsjensk ved å snakke</p>
+          <h1>Noxchi AI</h1>
+          <p class="subtitle" id="subtitle-text">Lær tsjetsjensk ved å snakke</p>
         </div>
       </div>
       <div class="header-controls">
@@ -390,6 +435,7 @@ const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
+const subtitleEl = document.getElementById('subtitle-text');
 const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
 
@@ -435,13 +481,18 @@ const LANG_TITLES = { no: 'Bytt til engelsk', en: 'Switch to Norwegian' };
 
 const PLACEHOLDERS = {
   assistant: {
-    no: 'Si hei til den tsjetsjenske assistenten...',
-    en: 'Say hi to the Chechen assistant...'
+    no: 'Snakk med Tsjetsjensk AI...',
+    en: 'Speak to Chechen AI...'
   },
   translate: {
     no: 'Skriv noe som skal oversettes til tsjetsjensk...',
     en: 'Type something to translate to Chechen...'
   }
+};
+
+const SUBTITLES = {
+  no: 'Lær tsjetsjensk ved å snakke',
+  en: 'Learn Chechen by speaking'
 };
 
 function updatePlaceholder() {
@@ -465,6 +516,7 @@ function setChatLang(lang) {
   chatLang = lang;
   langToggleBtn.innerHTML = LANG_FLAGS[lang];
   langToggleBtn.title = LANG_TITLES[lang];
+  subtitleEl.textContent = SUBTITLES[lang];
   updatePlaceholder();
 }
 

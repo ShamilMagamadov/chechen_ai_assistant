@@ -89,12 +89,21 @@ samtalemodus helt.
 Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i headeren,
 i begge sporene.
 
-Valgfritt: bytt Whisper-modellstorrelse (standard "small") for
-Safari-fallbacket:
+Talegjenkjenningen (Whisper) bruker GPU automatisk hvis den finner en
+brukbar NVIDIA-GPU paa maskinen som kjorer serveren -- da brukes
+"large-v3" (best kvalitet, fortsatt raskt). Uten GPU faller den
+automatisk tilbake til "small" paa CPU. Ingen konfigurasjon trengs,
+appen velger selv.
+
+For GPU-akselerasjon paa Windows trengs to ekstra, valgfrie pakker
+(kommentert ut i requirements.txt siden de er store nedlastinger og
+kun relevante med en NVIDIA-GPU):
+    pip install nvidia-cudnn-cu12 nvidia-cublas-cu12
+
+Valgfritt: overstyr hvilken Whisper-modellstorrelse som brukes
+(uansett GPU/CPU):
     macOS/Linux:  export WHISPER_MODEL=medium
     Windows (PowerShell): $env:WHISPER_MODEL="medium"
-Storre modell = bedre treffsikkerhet, men tregere paa CPU. "base" er
-raskere, men merkbart svakere -- spesielt paa norsk.
 
 
 Test paa mobil (iPhone/Android)

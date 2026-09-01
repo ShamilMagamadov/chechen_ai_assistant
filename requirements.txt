@@ -6,3 +6,9 @@ scipy
 requests
 curl_cffi
 faster-whisper
+
+# Valgfritt -- kun for GPU-akselerert talegjenkjenning (Whisper) paa en
+# NVIDIA-GPU. Uten disse faller appen automatisk tilbake til CPU. Se
+# README for detaljer.
+# nvidia-cudnn-cu12
+# nvidia-cublas-cu12

@@ -40,6 +40,22 @@ import tempfile
 import time
 import urllib.parse
 
+# Ma skje FOR faster_whisper/ctranslate2 importeres -- ctranslate2 sitt
+# native lag slaar opp enkelte cuDNN-DLL-er (f.eks. cudnn_ops64_9.dll)
+# forst naar transcribe() faktisk kjores, ikke bare ved modell-lasting.
+# os.add_dll_directory() viste seg aa IKKE vaere nok her (ctranslate2 sin
+# transitive DLL-lasting ser ikke ut til aa respektere den) -- den klassiske
+# PATH-miljovariabelen er det som faktisk fungerer palitelig paa Windows.
+if sys.platform == "win32":
+    try:
+        import nvidia.cudnn
+        import nvidia.cublas
+        cudnn_bin = os.path.join(list(nvidia.cudnn.__path__)[0], "bin")
+        cublas_bin = os.path.join(list(nvidia.cublas.__path__)[0], "bin")
+        os.environ["PATH"] = cudnn_bin + os.pathsep + cublas_bin + os.pathsep + os.environ.get("PATH", "")
+    except ImportError:
+        pass  # ingen GPU-pakker installert -- faster_whisper faller tilbake til CPU
+
 try:
     import torch
     import scipy.io.wavfile
@@ -56,7 +72,7 @@ except ImportError:
 MODEL_ID = "facebook/mms-tts-che"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
-WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL", "small")
+WHISPER_MODEL_OVERRIDE = os.environ.get("WHISPER_MODEL")
 
 AUDIO_SUFFIX_BY_MIMETYPE = {
     "audio/webm": ".webm",
@@ -84,8 +100,28 @@ tts_model = VitsModel.from_pretrained(MODEL_ID)
 tts_tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
 tts_model.eval()
 
-print(f"Laster talegjenkjenningsmodell ({WHISPER_MODEL_SIZE}), kan ta litt tid forste gang...")
-whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
+def load_whisper_model():
+    """Proever en GPU forst (gir raad til "large-v3" -- best kvalitet,
+    fortsatt raskt paa en moderne NVIDIA-GPU), og faller automatisk
+    tilbake til CPU med en mindre, raskere modell hvis ingen brukbar
+    GPU finnes. Fungerer helt uten manuell konfigurasjon uansett
+    maskinvare -- fortsatt 100% lokalt og gratis."""
+    gpu_model_size = WHISPER_MODEL_OVERRIDE or "large-v3"
+    try:
+        model = WhisperModel(gpu_model_size, device="cuda", compute_type="float16")
+        print(f"Talegjenkjenning: {gpu_model_size} pa GPU.")
+        return model
+    except Exception as e:
+        print(f"Fant ingen brukbar GPU for talegjenkjenning ({e}), bruker CPU.")
+
+    cpu_model_size = WHISPER_MODEL_OVERRIDE or "small"
+    model = WhisperModel(cpu_model_size, device="cpu", compute_type="int8")
+    print(f"Talegjenkjenning: {cpu_model_size} pa CPU.")
+    return model
+
+
+print("Laster talegjenkjenningsmodell, kan ta litt tid forste gang...")
+whisper_model = load_whisper_model()
 print("Alt er klart.")
 
 
