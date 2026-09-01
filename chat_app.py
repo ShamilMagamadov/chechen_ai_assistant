@@ -34,6 +34,7 @@ Aapne deretter:
 
 import io
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -122,6 +123,32 @@ def translate_to_norwegian(text: str):
     return translate(text, target="no", source="auto")
 
 
+# Ollama-modellen (llama3.1) kan ikke tsjetsjensk og finner stadig opp egne,
+# feilaktige "oversettelser" naar den blir spurt direkte om hvordan man sier
+# noe -- selv med eksplisitt forbud i systempromten. Fanger derfor opp denne
+# type sporsmal her og oversetter fasen direkte med den samme palitelige
+# motoren som Oversetter-modus bruker, uten aa involvere LLM-en i det hele
+# tatt.
+TRANSLATION_REQUEST_PATTERNS = [
+    re.compile(r"hvordan (?:sier|sa)\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+    re.compile(r"hvordan oversetter\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+    re.compile(r"oversett\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+    re.compile(r"hva heter\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+]
+
+
+def extract_translation_request(text: str):
+    """Returnerer frasen brukeren vil ha oversatt hvis meldingen matcher et
+    'hvordan sier jeg X pa tsjetsjensk'-monster, ellers None."""
+    for pattern in TRANSLATION_REQUEST_PATTERNS:
+        match = pattern.search(text.strip())
+        if match:
+            phrase = match.group("phrase").strip().strip("'\"")
+            if phrase:
+                return phrase
+    return None
+
+
 @app.route("/")
 def index():
     return render_template("chat.html")
@@ -145,6 +172,20 @@ def chat():
     # (unngaar at oversetteren omformulerer den unodvendig).
     llm_input = user_message if detected_lang == "no" else norwegian_input
 
+    translation_phrase = extract_translation_request(llm_input)
+    if translation_phrase is not None:
+        try:
+            chechen_text = translate_to_chechen(translation_phrase)
+        except Exception as e:
+            return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
+
+        return jsonify({
+            "reply_no": f"Du kan si: {translation_phrase}",
+            "reply_che": chechen_text,
+            "user_no": llm_input,
+            "detected_lang": detected_lang,
+        })
+
     system_prompt = {
         "role": "system",
         "content": (
@@ -153,7 +194,17 @@ def chat():
             "1-3 setninger -- siden svaret skal oversettes til tsjetsjensk "
             "og brukes til spraaklaering, der korte biter er lettere aa "
             "henge med paa. Bruk lengre svar bare naar brukeren tydelig "
-            "ber om mer detalj, eller naar sporsmaalet faktisk krever det."
+            "ber om mer detalj, eller naar sporsmaalet faktisk krever det. "
+            "Du kan IKKE tsjetsjensk. Finn ALDRI opp eller gjett tsjetsjenske "
+            "ord, bokstaver eller setninger -- ikke skriv noe som helst som "
+            "ligner tsjetsjensk, verken kyrillisk eller en pafunnet "
+            "translitterasjon. Hvis brukeren sporr hvordan man sier eller "
+            "oversetter noe til tsjetsjensk, skal du KUN svare med frasen "
+            "pa norsk, uten noe forsok pa oversettelse fra deg. "
+            "Eksempel -- brukeren spor: 'Hvordan sier jeg glad pa "
+            "tsjetsjensk?' Du svarer: 'Du kan si: jeg er glad.' (ingenting "
+            "mer). Et eget system oversetter svaret ditt til tsjetsjensk "
+            "etterpaa -- det er IKKE din jobb."
         ),
     }
     messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]
