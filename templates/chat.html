@@ -156,6 +156,27 @@
     cursor: pointer;
   }
   .speak-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .mic-btn {
+    border: none;
+    border-radius: 8px;
+    background: #eee;
+    font-size: 18px;
+    padding: 0 16px;
+    cursor: pointer;
+  }
+  .mic-btn.active {
+    background: #1c1c1a;
+    color: white;
+  }
+  .mic-btn.listening {
+    background: #b00020;
+    color: white;
+    animation: mic-pulse 1s infinite;
+  }
+  @keyframes mic-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
   .input-row {
     display: flex;
     gap: 8px;
@@ -195,6 +216,7 @@
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
       <textarea id="input" placeholder="Skriv noe pa tsjetsjensk eller norsk..."></textarea>
+      <button class="mic-btn" id="mic-btn" type="button" title="Snakk til assistenten">&#x1F3A4;</button>
       <button class="send" id="send-btn">Send</button>
     </div>
   </div>
@@ -281,7 +303,11 @@ async function speak(text, btn) {
     const audio = btn.parentElement.querySelector('audio');
     audio.src = url;
     audio.style.display = 'block';
-    audio.play();
+
+    await new Promise((resolve) => {
+      audio.addEventListener('ended', resolve, { once: true });
+      audio.play().catch(resolve);
+    });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
   } finally {
@@ -335,7 +361,9 @@ async function sendMessage() {
     history.push({ role: 'assistant', content: result.reply_no });
 
     const { btn } = addAssistantBubble(result.reply_che, result.reply_no);
-    speak(result.reply_che, btn);
+    speak(result.reply_che, btn).then(() => {
+      if (voiceModeActive) startListening();
+    });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
   } finally {
@@ -349,6 +377,75 @@ inputEl.addEventListener('keydown', (e) => {
     e.preventDefault();
     sendMessage();
   }
+});
+
+const micBtn = document.getElementById('mic-btn');
+let voiceModeActive = false;
+let recognition = null;
+let isListening = false;
+
+function updateMicUI() {
+  micBtn.classList.toggle('active', voiceModeActive);
+  micBtn.classList.toggle('listening', isListening);
+  micBtn.title = voiceModeActive
+    ? (isListening ? 'Lytter... (klikk for aa avslutte samtalemodus)' : 'Samtalemodus paa (klikk for aa avslutte)')
+    : 'Snakk til assistenten';
+}
+
+function startListening() {
+  const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognitionCtor) {
+    showError('Talegjenkjenning stottes ikke i denne nettleseren -- proev Chrome eller Edge.');
+    voiceModeActive = false;
+    updateMicUI();
+    return;
+  }
+
+  recognition = new SpeechRecognitionCtor();
+  recognition.lang = 'nb-NO';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+
+  recognition.onresult = (e) => {
+    const transcript = e.results[0][0].transcript;
+    inputEl.value = transcript;
+    sendMessage();
+  };
+
+  recognition.onerror = (e) => {
+    if (e.error !== 'no-speech' && e.error !== 'aborted') {
+      showError('Feil med talegjenkjenning: ' + e.error);
+      voiceModeActive = false;
+    }
+  };
+
+  recognition.onend = () => {
+    isListening = false;
+    updateMicUI();
+  };
+
+  isListening = true;
+  updateMicUI();
+  recognition.start();
+}
+
+function stopListening() {
+  if (recognition) {
+    recognition.onend = null;
+    recognition.stop();
+  }
+  isListening = false;
+  updateMicUI();
+}
+
+micBtn.addEventListener('click', () => {
+  voiceModeActive = !voiceModeActive;
+  if (voiceModeActive) {
+    startListening();
+  } else {
+    stopListening();
+  }
+  updateMicUI();
 });
 
 const trInput = document.getElementById('tr-input');

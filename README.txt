@@ -54,3 +54,22 @@ Tips om modellvalg: kvaliteten pa norsk tekst varierer mellom
 Ollama-modeller siden de fleste er trent mest pa engelsk. llama3.1
 og mistral haandterer norsk grei nok for en test; storre modeller
 (hvis du har nok RAM/VRAM) gir vanligvis bedre norsk.
+
+
+Snakk med assistenten (mikrofon)
+=================================
+
+Klikk mikrofon-ikonet ved siden av tekstfeltet for aa starte en
+samtale med stemmen -- si det du vil paa norsk, meldingen sendes
+automatisk, og naar svaret er lest opp paa tsjetsjensk begynner
+appen aa lytte igjen automatisk. Klikk mikrofonen igjen for aa
+avslutte samtalemodus.
+
+Bruker nettleserens innebygde talegjenkjenning (Web Speech API),
+saa ingen ekstra oppsett trengs -- men stott varierer:
+  - Fungerer i Chrome og Edge.
+  - Fungerer ikke i Firefox eller Safari.
+  - Talegjenkjenningen er satt til norsk (nb-NO). Det finnes ingen
+    god talegjenkjenning for tsjetsjensk tale, saa du snakker paa
+    norsk (eller engelsk om du bytter sprakkode i koden), akkurat
+    som med tekst-chatten.
