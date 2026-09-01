@@ -639,10 +639,19 @@ let isListening = false;
 let mediaRecorder = null;
 let recordedChunks = [];
 
-// Safari/iOS har ikke Web Speech API sin SpeechRecognition i det hele
-// tatt. Der bruker vi istedenfor MediaRecorder til aa ta opp lyd og
-// sender den til /transcribe, som kjorer Whisper lokalt paa serveren.
-const hasNativeSpeech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+// Enkelte iOS-versjoner har faktisk et webkitSpeechRecognition-objekt,
+// men det er upaalitelig ved gjentatte kall -- typisk feiler andre
+// forsok med "audio-capture" fordi iOS sin lyd-sesjon ikke har rukket
+// aa bli ledig igjen etter forrige avspilling. Sjekker derfor
+// eksplisitt for iOS/iPadOS og tvinger MediaRecorder + Whisper-sporet
+// der uansett, istedenfor aa stole paa at API-et faktisk fungerer der
+// det finnes.
+function isIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+const hasNativeSpeech = !isIOS() && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 function updateMicUI() {
   micBtn.classList.toggle('active', voiceModeActive);
