@@ -66,11 +66,19 @@
     line-height: 1.5;
     min-height: 60px;
     color: #1c1c1a;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
   }
-  .tr-audio-row {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+  .tr-output:hover {
+    background: #fafaf9;
+    border-color: #b8b8b6;
+  }
+  .tr-output:active {
+    transform: scale(0.99);
+  }
+  .tr-output.tr-loading {
+    opacity: 0.6;
+    cursor: wait;
   }
   @media (max-width: 860px) {
     .layout {
@@ -185,11 +193,7 @@
   <div class="translate-panel">
     <h2>Oversetter</h2>
     <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..." rows="1"></textarea>
-    <div class="tr-output" id="tr-output">Oversettelse vises her...</div>
-    <div class="tr-audio-row">
-      <button class="speak-btn" id="tr-speak-btn" disabled>&#x1F50A; Les opp</button>
-      <audio controls style="display:none;"></audio>
-    </div>
+    <div class="tr-output" id="tr-output" title="Klikk for aa hore igjen">Oversettelse vises her...</div>
     <div class="error" id="tr-error" style="display:none;"></div>
   </div>
 </div>
@@ -339,10 +343,10 @@ inputEl.addEventListener('keydown', (e) => {
 
 const trInput = document.getElementById('tr-input');
 const trOutput = document.getElementById('tr-output');
-const trSpeakBtn = document.getElementById('tr-speak-btn');
 const trError = document.getElementById('tr-error');
 let trLastText = '';
 let trDebounceTimer = null;
+let trAudio = null;
 
 function autoGrow(el) {
   el.style.height = 'auto';
@@ -352,12 +356,47 @@ function autoGrow(el) {
   el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
 }
 
+async function speakTranslation(text, useCache) {
+  if (!text) return;
+
+  if (useCache && trAudio) {
+    trAudio.currentTime = 0;
+    trAudio.play().catch(() => {});
+    return;
+  }
+
+  trOutput.classList.add('tr-loading');
+
+  try {
+    const response = await fetch('/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+
+    if (!response.ok) {
+      const errJson = await response.json().catch(() => ({}));
+      trError.textContent = 'Feil ved lydgenerering: ' + (errJson.error || response.statusText);
+      trError.style.display = 'block';
+      return;
+    }
+
+    const blob = await response.blob();
+    trAudio = new Audio(URL.createObjectURL(blob));
+    trAudio.play().catch(() => {});
+  } catch (e) {
+    trError.textContent = 'Nettverksfeil: ' + e.message;
+    trError.style.display = 'block';
+  } finally {
+    trOutput.classList.remove('tr-loading');
+  }
+}
+
 async function doTranslate() {
   const text = trInput.value.trim();
   if (!text) return;
 
   trError.style.display = 'none';
-  trSpeakBtn.disabled = true;
   trOutput.textContent = 'Oversetter...';
 
   try {
@@ -378,7 +417,8 @@ async function doTranslate() {
 
     trOutput.textContent = result.translated;
     trLastText = result.translated;
-    trSpeakBtn.disabled = false;
+    trAudio = null;
+    speakTranslation(trLastText, false);
   } catch (e) {
     trOutput.textContent = 'Oversettelse vises her...';
     trError.textContent = 'Nettverksfeil: ' + e.message;
@@ -392,16 +432,16 @@ trInput.addEventListener('input', () => {
 
   if (!trInput.value.trim()) {
     trOutput.textContent = 'Oversettelse vises her...';
-    trSpeakBtn.disabled = true;
     trLastText = '';
+    trAudio = null;
     return;
   }
 
   trDebounceTimer = setTimeout(doTranslate, 600);
 });
 
-trSpeakBtn.addEventListener('click', () => {
-  if (trLastText) speak(trLastText, trSpeakBtn);
+trOutput.addEventListener('click', () => {
+  speakTranslation(trLastText, true);
 });
 </script>
 
