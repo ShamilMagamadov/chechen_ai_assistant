@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<title>Nohchiyn TTS + oversetter</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 0;
+    background: #f5f5f4;
+    color: #1c1c1a;
+  }
+  .layout {
+    display: flex;
+    height: 100vh;
+  }
+  .panel {
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .translate-panel {
+    flex: 1;
+    border-right: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+  }
+  .tts-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
+  iframe {
+    flex: 1;
+    width: 100%;
+    border: none;
+    border-radius: 8px;
+    background: white;
+  }
+  .fallback {
+    display: none;
+    padding: 16px;
+    background: white;
+    border-radius: 8px;
+    border: 1px solid #ddd;
+    font-size: 14px;
+  }
+  .fallback a {
+    color: #2563eb;
+    font-weight: 600;
+  }
+  textarea {
+    width: 100%;
+    flex: 1;
+    min-height: 160px;
+    padding: 10px;
+    font-size: 15px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    resize: vertical;
+    font-family: inherit;
+  }
+  button {
+    margin-top: 12px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    border: none;
+    border-radius: 8px;
+    background: #1c1c1a;
+    color: white;
+    cursor: pointer;
+    align-self: flex-start;
+  }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .status { font-size: 13px; color: #555; margin-top: 10px; min-height: 18px; }
+  .error { color: #b00020; }
+  audio { width: 100%; margin-top: 12px; }
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <div class="panel translate-panel">
+    <h2>Oversett norsk til tsjetsjensk (Watu)</h2>
+    <iframe id="watu-frame" src="https://translatewatu.com/translation/english-to-chechen"
+            onload="checkFrameLoaded()"></iframe>
+    <div class="fallback" id="watu-fallback">
+      Nettstedet tillater ikke visning inni denne rammen.
+      <a href="https://translatewatu.com/translation/english-to-chechen" target="_blank">
+        Apne Watu i en egen fane
+      </a> og kopier teksten derfra inn i feltet til hoyre.
+    </div>
+  </div>
+
+  <div class="panel tts-panel">
+    <h2>Lim inn tsjetsjensk tekst</h2>
+    <textarea id="che-text" placeholder="Нохчийн мотт..."></textarea>
+    <button id="speak-btn">Generer og spill av</button>
+    <div class="status" id="status-msg"></div>
+    <audio id="audio-out" controls style="display:none;"></audio>
+  </div>
+
+</div>
+
+<script>
+function checkFrameLoaded() {
+  // Best-effort check. Cross-origin iframes usually can't be inspected
+  // directly, so most blocked embeds simply render blank rather than
+  // throwing here. This is a light heuristic, not a guarantee.
+  const frame = document.getElementById('watu-frame');
+  try {
+    if (!frame.contentWindow || frame.contentDocument === null) {
+      document.getElementById('watu-fallback').style.display = 'block';
+    }
+  } catch (e) {
+    // Cross-origin access throws -- that's actually expected and fine,
+    // it usually still means the frame rendered content successfully.
+  }
+}
+
+const btn = document.getElementById('speak-btn');
+const textInput = document.getElementById('che-text');
+const statusMsg = document.getElementById('status-msg');
+const audioOut = document.getElementById('audio-out');
+
+btn.addEventListener('click', async () => {
+  const text = textInput.value.trim();
+  statusMsg.classList.remove('error');
+  audioOut.style.display = 'none';
+
+  if (!text) {
+    statusMsg.textContent = 'Skriv inn tekst forst.';
+    statusMsg.classList.add('error');
+    return;
+  }
+
+  btn.disabled = true;
+  statusMsg.textContent = 'Genererer lyd...';
+
+  try {
+    const response = await fetch('/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+
+    if (!response.ok) {
+      const errJson = await response.json().catch(() => ({}));
+      statusMsg.textContent = 'Feil: ' + (errJson.error || response.statusText);
+      statusMsg.classList.add('error');
+      btn.disabled = false;
+      return;
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    audioOut.src = url;
+    audioOut.style.display = 'block';
+    statusMsg.textContent = '';
+    audioOut.play();
+  } catch (e) {
+    statusMsg.textContent = 'Nettverksfeil: ' + e.message;
+    statusMsg.classList.add('error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// Also allow Ctrl+Enter / Cmd+Enter inside the textarea to trigger playback
+textInput.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    btn.click();
+  }
+});
+</script>
+
+</body>
+</html>

@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""
+Lokal tsjetsjensk AI-assistent -- helt gratis, kjorer alt paa din maskin.
+
+Flyt:
+    1. Du skriver en melding (norsk).
+    2. En lokal LLM via Ollama svarer.
+    3. Svaret oversettes automatisk til tsjetsjensk (samme motor Watu
+       bruker under panseret -- Google sin gratis oversettelses-endepunkt).
+    4. Du kan trykke paa lydikonet for aa hore svaret pa tsjetsjensk,
+       generert lokalt med MMS-TTS-modellen.
+
+Forutsetninger:
+    1. Installer Ollama: https://ollama.com/download
+    2. Last ned en modell, f.eks.: ollama pull llama3.1
+    3. Sorg for at Ollama kjorer (den starter vanligvis automatisk i
+       bakgrunnen etter installasjon; hvis ikke: kjor 'ollama serve').
+
+Setup (kjores en gang):
+    pip install -r requirements.txt
+
+Valgfritt: bytt hvilken Ollama-modell som brukes ved aa sette
+miljovariabelen OLLAMA_MODEL for du starter (standard er "llama3.1"):
+
+    macOS/Linux:  export OLLAMA_MODEL=mistral
+    Windows (PowerShell): $env:OLLAMA_MODEL="mistral"
+
+Kjoring:
+    python chat_app.py
+
+Aapne deretter:
+    http://127.0.0.1:5000
+"""
+
+import io
+import os
+import sys
+import time
+import urllib.parse
+
+try:
+    import torch
+    import scipy.io.wavfile
+    import requests
+    from curl_cffi import requests as curl_requests
+    from flask import Flask, request, send_file, render_template, jsonify
+    from transformers import VitsModel, AutoTokenizer
+except ImportError:
+    print("Mangler biblioteker. Kjor forst:")
+    print("  pip install -r requirements.txt")
+    sys.exit(1)
+
+MODEL_ID = "facebook/mms-tts-che"
+OLLAMA_URL = "http://localhost:11434/api/chat"
+OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
+
+# Google sitt uoffisielle oversettelses-endepunkt blokkerer trafikk som ikke
+# har Chrome sin TLS-signatur (JA3-fingerprint) -- vanlige headere er ikke
+# nok, siden Pythons "requests"-bibliotek har en annen signatur enn en ekte
+# nettleser. curl_cffi etterligner selve TLS-handshaket til Chrome, som er
+# det Watu sin nettside i praksis nyter godt av naar den kaller det samme
+# endepunktet direkte fra brukerens nettleser.
+TRANSLATE_IMPERSONATE = "chrome124"
+
+_translate_cache = {}
+
+app = Flask(__name__)
+
+print("Laster TTS-modellen, kan ta litt tid forste gang...")
+tts_model = VitsModel.from_pretrained(MODEL_ID)
+tts_tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
+tts_model.eval()
+print("Alt er klart.")
+
+
+def translate(text: str, target: str, source: str = "auto", retries: int = 3):
+    """Oversetter tekst med Google sitt gratis oversettelses-endepunkt
+    (samme underliggende motor som Watu bruker). Returnerer
+    (oversatt_tekst, oppdaget_kildesprak)."""
+    cache_key = (text, target, source)
+    if cache_key in _translate_cache:
+        return _translate_cache[cache_key]
+
+    url = "https://translate.googleapis.com/translate_a/single"
+    params = {
+        "client": "gtx",
+        "sl": source,
+        "tl": target,
+        "dt": "t",
+        "q": text,
+    }
+
+    response = None
+    for attempt in range(retries):
+        response = curl_requests.get(
+            url, params=params, impersonate=TRANSLATE_IMPERSONATE, timeout=30
+        )
+        if response.status_code == 429 and attempt < retries - 1:
+            time.sleep(2 ** attempt)  # 1s, 2s, ...
+            continue
+        break
+    response.raise_for_status()
+
+    data = response.json()
+    # data[0] er en liste av [oversatt_segment, original_segment, ...]
+    segments = [seg[0] for seg in data[0] if seg[0]]
+    translated = "".join(segments)
+    detected_lang = data[2] if len(data) > 2 else None
+    _translate_cache[cache_key] = (translated, detected_lang)
+    return translated, detected_lang
+
+
+def translate_to_chechen(text: str) -> str:
+    translated, _ = translate(text, target="ce", source="no")
+    return translated
+
+
+def translate_to_norwegian(text: str):
+    """Oversetter tekst (tsjetsjensk, norsk eller annet) til norsk, med
+    spraakgjenkjenning, slik at brukeren kan skrive pa tsjetsjensk hvis de
+    kan det, eller norsk hvis de er darlig i det."""
+    return translate(text, target="no", source="auto")
+
+
+@app.route("/")
+def index():
+    return render_template("chat.html")
+
+
+@app.route("/chat", methods=["POST"])
+def chat():
+    data = request.get_json(silent=True) or {}
+    user_message = (data.get("message") or "").strip()
+    history = data.get("history") or []
+
+    if not user_message:
+        return jsonify({"error": "Ingen melding oppgitt."}), 400
+
+    try:
+        norwegian_input, detected_lang = translate_to_norwegian(user_message)
+    except Exception as e:
+        return jsonify({"error": f"Feil ved oversettelse av input: {e}"}), 500
+
+    # Hvis brukeren allerede skrev norsk, bruk originalteksten uendret
+    # (unngaar at oversetteren omformulerer den unodvendig).
+    llm_input = user_message if detected_lang == "no" else norwegian_input
+
+    system_prompt = {
+        "role": "system",
+        "content": (
+            "Du svarer alltid pa norsk (bokmal), uansett hvilket sprak "
+            "brukeren skriver pa."
+        ),
+    }
+    messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]
+
+    try:
+        ollama_response = requests.post(
+            OLLAMA_URL,
+            json={
+                "model": OLLAMA_MODEL,
+                "messages": messages,
+                "stream": False,
+            },
+            timeout=120,
+        )
+        ollama_response.raise_for_status()
+        reply_text = ollama_response.json()["message"]["content"]
+    except requests.exceptions.ConnectionError:
+        return jsonify({
+            "error": "Fikk ikke kontakt med Ollama. Sjekk at Ollama kjorer "
+                     "(kommandoen 'ollama serve', eller at Ollama-appen er "
+                     "startet)."
+        }), 500
+    except Exception as e:
+        return jsonify({"error": f"Feil fra Ollama: {e}"}), 500
+
+    try:
+        chechen_text = translate_to_chechen(reply_text)
+    except Exception as e:
+        return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
+
+    return jsonify({
+        "reply_no": reply_text,
+        "reply_che": chechen_text,
+        "user_no": llm_input,
+        "detected_lang": detected_lang,
+    })
+
+
+@app.route("/synthesize", methods=["POST"])
+def synthesize():
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
+
+    if not text:
+        return jsonify({"error": "Ingen tekst oppgitt."}), 400
+
+    inputs = tts_tokenizer(text, return_tensors="pt")
+
+    with torch.no_grad():
+        output = tts_model(**inputs).waveform
+
+    buffer = io.BytesIO()
+    scipy.io.wavfile.write(
+        buffer,
+        rate=tts_model.config.sampling_rate,
+        data=output.float().numpy().squeeze(),
+    )
+    buffer.seek(0)
+
+    return send_file(buffer, mimetype="audio/wav")
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=False)

@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<title>Nohchiyn AI-assistent</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    background: #f5f5f4;
+    color: #1c1c1a;
+  }
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 16px 20px;
+    border-bottom: 1px solid #ddd;
+    background: white;
+  }
+  header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .bubble {
+    max-width: 80%;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  .user {
+    align-self: flex-end;
+    background: #1c1c1a;
+    color: white;
+  }
+  .assistant {
+    align-self: flex-start;
+    background: white;
+    border: 1px solid #ddd;
+  }
+  .che-text {
+    font-weight: 500;
+    margin: 0 0 6px;
+  }
+  .no-text {
+    font-size: 13px;
+    color: #777;
+    margin: 0;
+  }
+  .user .no-text {
+    color: #ccc;
+  }
+  .speak-btn {
+    margin-top: 8px;
+    border: none;
+    background: #eee;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .speak-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    padding: 16px 20px;
+    border-top: 1px solid #ddd;
+    background: white;
+  }
+  textarea {
+    flex: 1;
+    resize: none;
+    padding: 10px;
+    font-size: 15px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-family: inherit;
+    height: 44px;
+  }
+  button.send {
+    padding: 0 18px;
+    border: none;
+    border-radius: 8px;
+    background: #1c1c1a;
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.send:disabled { opacity: 0.5; cursor: not-allowed; }
+  .error { color: #b00020; font-size: 13px; padding: 0 20px 12px; }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header><h1>Nohchiyn AI-assistent</h1></header>
+  <div id="messages"></div>
+  <div class="error" id="error-box" style="display:none;"></div>
+  <div class="input-row">
+    <textarea id="input" placeholder="Skriv noe pa tsjetsjensk eller norsk..."></textarea>
+    <button class="send" id="send-btn">Send</button>
+  </div>
+</div>
+
+<script>
+const messagesEl = document.getElementById('messages');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send-btn');
+const errorBox = document.getElementById('error-box');
+
+let history = [];
+
+function addBubble(role, content) {
+  const div = document.createElement('div');
+  div.className = 'bubble ' + role;
+  div.textContent = content;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function addAssistantBubble(cheText, noText) {
+  const div = document.createElement('div');
+  div.className = 'bubble assistant';
+
+  const che = document.createElement('p');
+  che.className = 'che-text';
+  che.textContent = cheText;
+
+  const no = document.createElement('p');
+  no.className = 'no-text';
+  no.textContent = noText;
+
+  const btn = document.createElement('button');
+  btn.className = 'speak-btn';
+  btn.textContent = '\u{1F50A} Les opp';
+  btn.addEventListener('click', () => speak(cheText, btn));
+
+  const audio = document.createElement('audio');
+  audio.controls = true;
+  audio.style.display = 'none';
+  audio.style.width = '100%';
+  audio.style.marginTop = '8px';
+
+  div.appendChild(che);
+  div.appendChild(no);
+  div.appendChild(btn);
+  div.appendChild(audio);
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  return { btn, audio };
+}
+
+async function speak(text, btn) {
+  btn.disabled = true;
+  const originalLabel = btn.textContent;
+  btn.textContent = 'Genererer lyd...';
+
+  try {
+    const response = await fetch('/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+
+    if (!response.ok) {
+      const errJson = await response.json().catch(() => ({}));
+      showError('Feil ved lydgenerering: ' + (errJson.error || response.statusText));
+      return;
+    }
+
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const audio = btn.parentElement.querySelector('audio');
+    audio.src = url;
+    audio.style.display = 'block';
+    audio.play();
+  } catch (e) {
+    showError('Nettverksfeil: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalLabel;
+  }
+}
+
+function showError(msg) {
+  errorBox.textContent = msg;
+  errorBox.style.display = 'block';
+}
+
+function clearError() {
+  errorBox.style.display = 'none';
+}
+
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text) return;
+
+  clearError();
+  const userBubble = addBubble('user', text);
+  inputEl.value = '';
+  sendBtn.disabled = true;
+
+  try {
+    const response = await fetch('/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, history })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      showError(result.error || 'Ukjent feil.');
+      return;
+    }
+
+    if (result.detected_lang && result.detected_lang !== 'no') {
+      const note = document.createElement('p');
+      note.className = 'no-text';
+      note.style.marginTop = '6px';
+      note.style.opacity = '0.8';
+      note.textContent = '→ tolket som norsk: ' + result.user_no;
+      userBubble.appendChild(note);
+    }
+
+    history.push({ role: 'user', content: result.user_no });
+    history.push({ role: 'assistant', content: result.reply_no });
+
+    addAssistantBubble(result.reply_che, result.reply_no);
+  } catch (e) {
+    showError('Nettverksfeil: ' + e.message);
+  } finally {
+    sendBtn.disabled = false;
+  }
+}
+
+sendBtn.addEventListener('click', sendMessage);
+inputEl.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+</script>
+
+</body>
+</html>
