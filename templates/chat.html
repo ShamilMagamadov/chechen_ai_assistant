@@ -126,6 +126,18 @@
     padding: 3px;
     gap: 2px;
   }
+  .lang-flag-btn {
+    border: none;
+    background: #eee;
+    border-radius: 8px;
+    font-size: 18px;
+    line-height: 1;
+    padding: 7px 10px;
+    cursor: pointer;
+  }
+  .lang-flag-btn:hover {
+    background: #e0e0e0;
+  }
   .mode-btn {
     border: none;
     background: transparent;
@@ -245,10 +257,7 @@
     <header>
       <h1>Nohchiyn AI-assistent</h1>
       <div class="header-controls">
-        <div class="mode-toggle">
-          <button class="mode-btn active" id="lang-no-btn" type="button">NO</button>
-          <button class="mode-btn" id="lang-en-btn" type="button">EN</button>
-        </div>
+        <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
         <div class="mode-toggle">
           <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
@@ -280,12 +289,19 @@ const sendBtn = document.getElementById('send-btn');
 const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
-const langNoBtn = document.getElementById('lang-no-btn');
-const langEnBtn = document.getElementById('lang-en-btn');
+const langToggleBtn = document.getElementById('lang-toggle-btn');
 
 let history = [];
 let chatMode = 'assistant';
 let chatLang = 'no';
+
+// Flagg-emoji rendres som bokstavkoder istedenfor ekte flagg i Chrome pa
+// Windows, saa vi tegner flaggene som SVG istedenfor aa stole paa emoji.
+const LANG_FLAGS = {
+  no: '<svg width="20" height="15" viewBox="0 0 22 16" xmlns="http://www.w3.org/2000/svg"><rect width="22" height="16" fill="#ef2b2d"/><rect x="6" width="4" height="16" fill="#fff"/><rect y="6" width="22" height="4" fill="#fff"/><rect x="7" width="2" height="16" fill="#002868"/><rect y="7" width="22" height="2" fill="#002868"/></svg>',
+  en: '<svg width="20" height="15" viewBox="0 0 60 36" xmlns="http://www.w3.org/2000/svg"><rect width="60" height="36" fill="#00247d"/><path d="M0,0 L60,36 M60,0 L0,36" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,36 M60,0 L0,36" stroke="#cf142b" stroke-width="2"/><path d="M30,0 V36 M0,18 H60" stroke="#fff" stroke-width="10"/><path d="M30,0 V36 M0,18 H60" stroke="#cf142b" stroke-width="6"/></svg>'
+};
+const LANG_TITLES = { no: 'Bytt til engelsk', en: 'Switch to Norwegian' };
 
 const PLACEHOLDERS = {
   assistant: {
@@ -311,15 +327,16 @@ function setChatMode(mode) {
 
 function setChatLang(lang) {
   chatLang = lang;
-  langNoBtn.classList.toggle('active', lang === 'no');
-  langEnBtn.classList.toggle('active', lang === 'en');
+  langToggleBtn.innerHTML = LANG_FLAGS[lang];
+  langToggleBtn.title = LANG_TITLES[lang];
   updatePlaceholder();
 }
 
+setChatLang('no');
+
 modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
 modeTranslateBtn.addEventListener('click', () => setChatMode('translate'));
-langNoBtn.addEventListener('click', () => setChatLang('no'));
-langEnBtn.addEventListener('click', () => setChatLang('en'));
+langToggleBtn.addEventListener('click', () => setChatLang(chatLang === 'no' ? 'en' : 'no'));
 
 function addBubble(role, content) {
   const div = document.createElement('div');
