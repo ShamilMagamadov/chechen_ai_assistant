@@ -5,3 +5,4 @@ numpy<2
 scipy
 requests
 curl_cffi
+faster-whisper

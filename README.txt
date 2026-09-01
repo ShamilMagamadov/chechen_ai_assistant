@@ -65,16 +65,35 @@ automatisk, og naar svaret er lest opp paa tsjetsjensk begynner
 appen aa lytte igjen automatisk. Klikk mikrofonen igjen for aa
 avslutte samtalemodus.
 
-Bruker nettleserens innebygde talegjenkjenning (Web Speech API),
-saa ingen ekstra oppsett trengs -- men stott varierer:
-  - Fungerer i Chrome og Edge (desktop og Android).
-  - Fungerer IKKE i Firefox eller Safari -- inkludert Safari paa
-    iPhone/iPad. Dette er en begrensning i iOS/Safari selv (stotter
-    ikke talegjenkjennings-API-et), ikke noe appen kan fikse. Tekst-
-    chat og Oversetter-modus fungerer helt fint paa iPhone, bare ikke
-    mikrofon-samtalen.
-  - Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i
-    headeren.
+I Chrome og Edge (desktop og Android) brukes nettleserens innebygde
+talegjenkjenning (Web Speech API) -- lynraskt, ingenting sendes til
+serveren for teksten er ferdig gjenkjent, og den stopper automatisk
+naar du slutter aa snakke.
+
+Safari (inkludert iPhone/iPad) stotter ikke dette API-et i det hele
+tatt -- det er en begrensning i iOS/Safari selv, ikke noe appen kan
+fikse rundt paa klientsiden. Der bruker appen istedenfor en fallback:
+mikrofonen tar opp lyden din (MediaRecorder), sender den til
+serveren, som transkriberer den lokalt med Whisper (faster-whisper,
+helt gratis, ingen API-nokkel). Forste gang serveren starter lastes
+Whisper-modellen ned automatisk (som med de andre modellene).
+
+Praktisk forskjell paa Safari/iPhone: siden det ikke finnes
+automatisk stille-deteksjon for opptak, maa du trykke paa
+mikrofonen EN GANG TIL for aa avslutte det du sier og sende det --
+det stopper ikke av seg selv slik det gjor i Chrome. Ellers fungerer
+samtalemodus likt: naar svaret er lest opp, begynner appen aa ta opp
+igjen automatisk til neste runde. Trykk mikrofonen mens den venter
+(ikke tar opp) for aa avslutte samtalemodus helt.
+
+Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i headeren,
+i begge sporene.
+
+Valgfritt: bytt Whisper-modellstorrelse (standard "base") for
+Safari-fallbacket:
+    macOS/Linux:  export WHISPER_MODEL=small
+    Windows (PowerShell): $env:WHISPER_MODEL="small"
+Storre modell = bedre treffsikkerhet, men tregere paa CPU.
 
 
 Test paa mobil (iPhone/Android)

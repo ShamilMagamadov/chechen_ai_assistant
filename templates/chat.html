@@ -561,7 +561,7 @@ async function sendToAssistant(text, userBubble) {
 
     const { btn } = addAssistantBubble(result.reply_che, result.reply_no);
     speak(result.reply_che, btn).then(() => {
-      if (voiceModeActive) startListening();
+      if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
@@ -585,7 +585,7 @@ async function sendToTranslateMode(text) {
 
     const { btn } = addAssistantBubble(result.translated, text);
     speak(result.translated, btn).then(() => {
-      if (voiceModeActive) startListening();
+      if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
@@ -622,23 +622,30 @@ const micBtn = document.getElementById('mic-btn');
 let voiceModeActive = false;
 let recognition = null;
 let isListening = false;
+let mediaRecorder = null;
+let recordedChunks = [];
+
+// Safari/iOS har ikke Web Speech API sin SpeechRecognition i det hele
+// tatt. Der bruker vi istedenfor MediaRecorder til aa ta opp lyd og
+// sender den til /transcribe, som kjorer Whisper lokalt paa serveren.
+const hasNativeSpeech = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
 function updateMicUI() {
   micBtn.classList.toggle('active', voiceModeActive);
   micBtn.classList.toggle('listening', isListening);
-  micBtn.title = voiceModeActive
-    ? (isListening ? 'Lytter... (klikk for aa avslutte samtalemodus)' : 'Samtalemodus paa (klikk for aa avslutte)')
-    : 'Snakk til assistenten';
+  if (!voiceModeActive) {
+    micBtn.title = 'Snakk til assistenten';
+  } else if (isListening) {
+    micBtn.title = hasNativeSpeech
+      ? 'Lytter... (klikk for aa avslutte samtalemodus)'
+      : 'Tar opp... (klikk for aa sende)';
+  } else {
+    micBtn.title = 'Samtalemodus paa (klikk for aa avslutte)';
+  }
 }
 
 function startListening() {
   const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognitionCtor) {
-    showError('Talegjenkjenning stottes ikke i denne nettleseren -- proev Chrome eller Edge.');
-    voiceModeActive = false;
-    updateMicUI();
-    return;
-  }
 
   recognition = new SpeechRecognitionCtor();
   recognition.lang = chatLang === 'en' ? 'en-US' : 'nb-NO';
@@ -677,14 +684,105 @@ function stopListening() {
   updateMicUI();
 }
 
-micBtn.addEventListener('click', () => {
-  voiceModeActive = !voiceModeActive;
-  if (voiceModeActive) {
+async function startRecording() {
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    showError('Fikk ikke tilgang til mikrofonen: ' + e.message);
+    voiceModeActive = false;
+    updateMicUI();
+    return;
+  }
+
+  recordedChunks = [];
+  mediaRecorder = new MediaRecorder(stream);
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = async () => {
+    stream.getTracks().forEach((track) => track.stop());
+    isListening = false;
+    updateMicUI();
+
+    const mimeType = mediaRecorder.mimeType || 'audio/webm';
+    const blob = new Blob(recordedChunks, { type: mimeType });
+    await transcribeAndSend(blob, mimeType);
+  };
+
+  mediaRecorder.start();
+  isListening = true;
+  updateMicUI();
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+}
+
+function resumeVoiceModeIfActive() {
+  if (hasNativeSpeech) {
     startListening();
   } else {
-    stopListening();
+    startRecording();
   }
-  updateMicUI();
+}
+
+async function transcribeAndSend(blob, mimeType) {
+  const formData = new FormData();
+  formData.append('audio', blob, 'recording');
+  formData.append('lang', chatLang);
+  formData.append('mimeType', mimeType);
+
+  try {
+    const response = await fetch('/transcribe', { method: 'POST', body: formData });
+    const result = await response.json();
+
+    if (!response.ok) {
+      showError(result.error || 'Feil ved talegjenkjenning.');
+      return;
+    }
+
+    if (result.text && result.text.trim()) {
+      inputEl.value = result.text;
+      sendMessage();
+    } else if (voiceModeActive) {
+      // Ingenting ble hort -- prov aa ta opp paa nytt istedenfor aa
+      // stoppe samtalemodus helt.
+      startRecording();
+    }
+  } catch (e) {
+    showError('Nettverksfeil: ' + e.message);
+  }
+}
+
+micBtn.addEventListener('click', () => {
+  if (hasNativeSpeech) {
+    voiceModeActive = !voiceModeActive;
+    if (voiceModeActive) {
+      startListening();
+    } else {
+      stopListening();
+    }
+    updateMicUI();
+    return;
+  }
+
+  // MediaRecorder-sporet (Safari/iOS): forste klikk starter opptak,
+  // klikk mens vi tar opp avslutter denne yttringen (og sender den),
+  // klikk mens vi venter mellom runder avslutter samtalemodus helt.
+  if (!voiceModeActive) {
+    voiceModeActive = true;
+    startRecording();
+  } else if (isListening) {
+    stopRecording();
+  } else {
+    voiceModeActive = false;
+    updateMicUI();
+  }
 });
 
 const trInput = document.getElementById('tr-input');

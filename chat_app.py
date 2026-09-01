@@ -36,6 +36,7 @@ import io
 import os
 import re
 import sys
+import tempfile
 import time
 import urllib.parse
 
@@ -44,6 +45,7 @@ try:
     import scipy.io.wavfile
     import requests
     from curl_cffi import requests as curl_requests
+    from faster_whisper import WhisperModel
     from flask import Flask, request, send_file, render_template, jsonify
     from transformers import VitsModel, AutoTokenizer
 except ImportError:
@@ -54,6 +56,16 @@ except ImportError:
 MODEL_ID = "facebook/mms-tts-che"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
+WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL", "base")
+
+AUDIO_SUFFIX_BY_MIMETYPE = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".mp4",
+    "audio/aac": ".aac",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+}
 
 # Google sitt uoffisielle oversettelses-endepunkt blokkerer trafikk som ikke
 # har Chrome sin TLS-signatur (JA3-fingerprint) -- vanlige headere er ikke
@@ -71,6 +83,9 @@ print("Laster TTS-modellen, kan ta litt tid forste gang...")
 tts_model = VitsModel.from_pretrained(MODEL_ID)
 tts_tokenizer = AutoTokenizer.from_pretrained(MODEL_ID)
 tts_model.eval()
+
+print(f"Laster talegjenkjenningsmodell ({WHISPER_MODEL_SIZE}), kan ta litt tid forste gang...")
+whisper_model = WhisperModel(WHISPER_MODEL_SIZE, device="cpu", compute_type="int8")
 print("Alt er klart.")
 
 
@@ -299,6 +314,40 @@ def synthesize():
     buffer.seek(0)
 
     return send_file(buffer, mimetype="audio/wav")
+
+
+@app.route("/transcribe", methods=["POST"])
+def transcribe():
+    # Brukes av mikrofonen i nettlesere uten innebygd talegjenkjenning
+    # (Safari/iOS mangler Web Speech API sin SpeechRecognition helt). Der
+    # tar frontend opp lyd med MediaRecorder og sender den hit istedenfor,
+    # og vi kjorer Whisper lokalt for aa gjore lyd om til tekst.
+    if "audio" not in request.files:
+        return jsonify({"error": "Ingen lyd mottatt."}), 400
+
+    audio_file = request.files["audio"]
+    lang = request.form.get("lang", "no")
+    if lang not in SUPPORTED_LANGS:
+        lang = "no"
+
+    mimetype = request.form.get("mimeType", "")
+    suffix = AUDIO_SUFFIX_BY_MIMETYPE.get(mimetype.split(";")[0].strip(), ".webm")
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+            audio_file.save(tmp)
+            tmp_path = tmp.name
+
+        segments, _ = whisper_model.transcribe(tmp_path, language=lang)
+        text = " ".join(segment.text.strip() for segment in segments).strip()
+    except Exception as e:
+        return jsonify({"error": f"Feil ved talegjenkjenning: {e}"}), 500
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            os.remove(tmp_path)
+
+    return jsonify({"text": text})
 
 
 if __name__ == "__main__":
