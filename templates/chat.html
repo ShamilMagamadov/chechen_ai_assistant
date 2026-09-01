@@ -2,22 +2,37 @@
 <html lang="no">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b4332">
 <title>Nohchiyn AI-assistent</title>
 <style>
-  * { box-sizing: border-box; }
+  :root {
+    --bg: #f7f2e9;
+    --card: #fffdf8;
+    --border: #e6dbc7;
+    --text: #2b2420;
+    --text-muted: #8a7d6b;
+    --primary: #1b4332;
+    --primary-dark: #123024;
+    --accent: #c8952e;
+    --accent-dark: #a97824;
+    --danger: #a5362a;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     margin: 0;
-    background: #f5f5f4;
-    color: #1c1c1a;
+    background: var(--bg);
+    color: var(--text);
   }
   .layout {
     max-width: 1200px;
     margin: 0 auto;
     height: 100vh;
+    height: 100dvh;
     display: flex;
     gap: 1px;
-    background: #ddd;
+    background: var(--border);
   }
   .wrap {
     flex: 1 1 auto;
@@ -25,12 +40,12 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    background: #f5f5f4;
+    background: var(--bg);
   }
   .translate-panel {
     flex: 0 0 440px;
     height: 100%;
-    background: #f5f5f4;
+    background: var(--bg);
     display: flex;
     flex-direction: column;
     padding: 20px;
@@ -39,45 +54,53 @@
   }
   .translate-panel h2 {
     font-size: 15px;
-    font-weight: 600;
+    font-weight: 700;
     margin: 0 0 4px;
+    color: var(--primary);
   }
   .translate-panel textarea {
     flex: 0 0 auto;
     resize: none;
     padding: 10px;
-    font-size: 15px;
-    border-radius: 8px;
-    border: 1px solid #ccc;
+    font-size: 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
     font-family: inherit;
     min-height: 60px;
     max-height: 300px;
     overflow-y: hidden;
+  }
+  .translate-panel textarea:focus {
+    outline: none;
+    border-color: var(--primary);
   }
   .translate-panel .error {
     padding: 0;
   }
   .tr-status {
     font-size: 12px;
-    color: #999;
+    color: var(--text-muted);
     min-height: 14px;
     margin: -4px 0 0;
   }
   .tr-output {
-    background: white;
-    border: 1px solid #ddd;
-    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
     padding: 12px 14px;
     font-size: 15px;
     line-height: 1.5;
     min-height: 60px;
-    color: #1c1c1a;
+    color: var(--text);
     cursor: pointer;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.04);
     transition: background 0.15s, border-color 0.15s, transform 0.1s;
   }
   .tr-output:hover {
-    background: #fafaf9;
-    border-color: #b8b8b6;
+    background: #fffaf0;
+    border-color: var(--accent);
   }
   .tr-output:active {
     transform: scale(0.99);
@@ -94,25 +117,57 @@
       flex-direction: column;
       height: auto;
       min-height: 100vh;
+      min-height: 100dvh;
     }
     .wrap {
-      height: 70vh;
+      height: 65vh;
+      height: 65dvh;
     }
     .translate-panel {
       flex: 0 0 auto;
-      border-top: 1px solid #ddd;
+      border-top: 1px solid var(--border);
     }
   }
   header {
-    padding: 16px 20px;
-    border-bottom: 1px solid #ddd;
-    background: white;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--primary) 0%, var(--primary-dark) 100%);
+    color: #f7f2e9;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
   }
-  header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-icon {
+    flex: 0 0 auto;
+    color: var(--accent);
+  }
+  .brand-text {
+    min-width: 0;
+  }
+  header h1 {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .subtitle {
+    margin: 1px 0 0;
+    font-size: 11px;
+    color: #d9cfa9;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .header-controls {
     display: flex;
     align-items: center;
@@ -121,36 +176,36 @@
   }
   .mode-toggle {
     display: flex;
-    background: #eee;
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
     padding: 3px;
     gap: 2px;
   }
   .lang-flag-btn {
     border: none;
-    background: #eee;
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
     font-size: 18px;
     line-height: 1;
     padding: 7px 10px;
     cursor: pointer;
   }
   .lang-flag-btn:hover {
-    background: #e0e0e0;
+    background: rgba(255, 255, 255, 0.2);
   }
   .mode-btn {
     border: none;
     background: transparent;
-    padding: 6px 12px;
+    padding: 7px 12px;
     font-size: 13px;
     font-weight: 600;
-    border-radius: 6px;
+    border-radius: 8px;
     cursor: pointer;
-    color: #666;
+    color: #e8dfc8;
   }
   .mode-btn.active {
-    background: #1c1c1a;
-    color: white;
+    background: var(--accent);
+    color: var(--primary-dark);
   }
   #messages {
     flex: 1;
@@ -163,56 +218,67 @@
   .bubble {
     max-width: 80%;
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: 14px;
     font-size: 15px;
     line-height: 1.5;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
   }
   .user {
     align-self: flex-end;
-    background: #1c1c1a;
-    color: white;
+    background: var(--primary);
+    color: #f5efe1;
+    border-bottom-right-radius: 4px;
   }
   .assistant {
     align-self: flex-start;
-    background: white;
-    border: 1px solid #ddd;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-bottom-left-radius: 4px;
   }
   .che-text {
-    font-weight: 500;
+    font-weight: 600;
+    color: var(--primary-dark);
     margin: 0 0 6px;
   }
   .no-text {
     font-size: 13px;
-    color: #777;
+    color: var(--text-muted);
     margin: 0;
   }
   .user .no-text {
-    color: #ccc;
+    color: #c9dccf;
   }
   .speak-btn {
     margin-top: 8px;
     border: none;
-    background: #eee;
-    border-radius: 6px;
-    padding: 4px 10px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--primary-dark);
+    border-radius: 8px;
+    padding: 5px 10px;
     font-size: 13px;
+    font-weight: 600;
     cursor: pointer;
   }
   .speak-btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .mic-btn {
     border: none;
-    border-radius: 8px;
-    background: #eee;
+    border-radius: 10px;
+    background: var(--card);
+    border: 1px solid var(--border);
     font-size: 18px;
     padding: 0 16px;
     cursor: pointer;
+    min-height: 44px;
   }
   .mic-btn.active {
-    background: #1c1c1a;
+    background: var(--primary);
+    border-color: var(--primary);
     color: white;
   }
   .mic-btn.listening {
-    background: #b00020;
+    background: var(--danger);
+    border-color: var(--danger);
     color: white;
     animation: mic-pulse 1s infinite;
   }
@@ -223,31 +289,40 @@
   .input-row {
     display: flex;
     gap: 8px;
-    padding: 16px 20px;
-    border-top: 1px solid #ddd;
-    background: white;
+    padding: 14px 20px;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--card);
   }
   .input-row textarea {
     flex: 1;
     resize: none;
-    padding: 10px;
-    font-size: 15px;
-    border-radius: 8px;
-    border: 1px solid #ccc;
+    padding: 10px 12px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
     font-family: inherit;
     height: 44px;
+  }
+  .input-row textarea:focus {
+    outline: none;
+    border-color: var(--primary);
   }
   button.send {
     padding: 0 18px;
     border: none;
-    border-radius: 8px;
-    background: #1c1c1a;
-    color: white;
-    font-weight: 600;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #f5efe1;
+    font-weight: 700;
     cursor: pointer;
+    min-height: 44px;
   }
+  button.send:hover:not(:disabled) { background: var(--primary-dark); }
   button.send:disabled { opacity: 0.5; cursor: not-allowed; }
-  .error { color: #b00020; font-size: 13px; padding: 0 20px 12px; }
+  .error { color: var(--danger); font-size: 13px; padding: 0 20px 12px; }
 </style>
 </head>
 <body>
@@ -255,7 +330,17 @@
 <div class="layout">
   <div class="wrap">
     <header>
-      <h1>Nohchiyn AI-assistent</h1>
+      <div class="brand">
+        <svg class="brand-icon" width="24" height="30" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M8 30V11L12 2L16 11V30H8Z" fill="currentColor"/>
+          <rect x="10.5" y="13.5" width="3" height="4.5" fill="var(--primary-dark)"/>
+          <rect x="10.5" y="21" width="3" height="4.5" fill="var(--primary-dark)"/>
+        </svg>
+        <div class="brand-text">
+          <h1>Nohchiyn AI-assistent</h1>
+          <p class="subtitle">Laer tsjetsjensk ved aa snakke</p>
+        </div>
+      </div>
       <div class="header-controls">
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
         <div class="mode-toggle">
