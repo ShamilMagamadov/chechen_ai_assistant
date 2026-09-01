@@ -12,7 +12,7 @@
     color: #1c1c1a;
   }
   .layout {
-    max-width: 1100px;
+    max-width: 1200px;
     margin: 0 auto;
     height: 100vh;
     display: flex;
@@ -28,7 +28,7 @@
     background: #f5f5f4;
   }
   .translate-panel {
-    flex: 0 0 340px;
+    flex: 0 0 440px;
     height: 100%;
     background: #f5f5f4;
     display: flex;
@@ -43,13 +43,17 @@
     margin: 0 0 4px;
   }
   .translate-panel textarea {
+    flex: 0 0 auto;
     resize: none;
     padding: 10px;
     font-size: 15px;
     border-radius: 8px;
     border: 1px solid #ccc;
     font-family: inherit;
-    height: 90px;
+    height: 110px;
+  }
+  .translate-panel .error {
+    padding: 0;
   }
   .tr-output {
     background: white;
@@ -140,7 +144,7 @@
     border-top: 1px solid #ddd;
     background: white;
   }
-  textarea {
+  .input-row textarea {
     flex: 1;
     resize: none;
     padding: 10px;
