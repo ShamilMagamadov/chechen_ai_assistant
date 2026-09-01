@@ -111,16 +111,20 @@ def translate(text: str, target: str, source: str = "auto", retries: int = 3):
     return translated, detected_lang
 
 
-def translate_to_chechen(text: str) -> str:
-    translated, _ = translate(text, target="ce", source="no")
+SUPPORTED_LANGS = ("no", "en")
+LANG_NAMES = {"no": "norsk (bokmal)", "en": "engelsk"}
+
+
+def translate_to_chechen(text: str, source: str = "no") -> str:
+    translated, _ = translate(text, target="ce", source=source)
     return translated
 
 
-def translate_to_norwegian(text: str):
-    """Oversetter tekst (tsjetsjensk, norsk eller annet) til norsk, med
-    spraakgjenkjenning, slik at brukeren kan skrive pa tsjetsjensk hvis de
-    kan det, eller norsk hvis de er darlig i det."""
-    return translate(text, target="no", source="auto")
+def translate_to_lang(text: str, lang: str):
+    """Oversetter tekst (tsjetsjensk eller et annet sprak) til malspraket
+    (norsk/engelsk), med spraakgjenkjenning, slik at brukeren kan skrive pa
+    tsjetsjensk hvis de kan det, eller malspraket hvis de er darlig i det."""
+    return translate(text, target=lang, source="auto")
 
 
 # Ollama-modellen (llama3.1) kan ikke tsjetsjensk og finner stadig opp egne,
@@ -129,18 +133,29 @@ def translate_to_norwegian(text: str):
 # type sporsmal her og oversetter fasen direkte med den samme palitelige
 # motoren som Oversetter-modus bruker, uten aa involvere LLM-en i det hele
 # tatt.
-TRANSLATION_REQUEST_PATTERNS = [
-    re.compile(r"hvordan (?:sier|sa)\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
-    re.compile(r"hvordan oversetter\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
-    re.compile(r"oversett\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
-    re.compile(r"hva heter\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
-]
+TRANSLATION_REQUEST_PATTERNS = {
+    "no": [
+        re.compile(r"hvordan (?:sier|sa)\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+        re.compile(r"hvordan oversetter\s+(?:jeg|man|du|vi)\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+        re.compile(r"oversett\s+['\"]?(?P<phrase>.+?)['\"]?\s*til\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+        re.compile(r"hva heter\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:på|pa|paa)\s*tsjetsjensk\s*\??$", re.IGNORECASE),
+    ],
+    "en": [
+        re.compile(r"how (?:do|would|can|might)\s+(?:i|you|we|one)\s+say\s+['\"]?(?P<phrase>.+?)['\"]?\s*in\s*chechen\s*\??$", re.IGNORECASE),
+        re.compile(r"how (?:do|would|can|might)\s+(?:i|you|we|one)\s+translate\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:to|into)\s*chechen\s*\??$", re.IGNORECASE),
+        re.compile(r"translate\s+['\"]?(?P<phrase>.+?)['\"]?\s*(?:to|into)\s*chechen\s*\??$", re.IGNORECASE),
+        re.compile(r"what(?:'s| is)\s+['\"]?(?P<phrase>.+?)['\"]?\s*in\s*chechen\s*\??$", re.IGNORECASE),
+    ],
+}
+
+BYPASS_REPLY_TEMPLATES = {"no": "Du kan si: {phrase}", "en": "You can say: {phrase}"}
 
 
-def extract_translation_request(text: str):
+def extract_translation_request(text: str, lang: str):
     """Returnerer frasen brukeren vil ha oversatt hvis meldingen matcher et
-    'hvordan sier jeg X pa tsjetsjensk'-monster, ellers None."""
-    for pattern in TRANSLATION_REQUEST_PATTERNS:
+    'hvordan sier jeg X pa tsjetsjensk'-monster (pa gjeldende sprak), ellers
+    None."""
+    for pattern in TRANSLATION_REQUEST_PATTERNS.get(lang, []):
         match = pattern.search(text.strip())
         if match:
             phrase = match.group("phrase").strip().strip("'\"")
@@ -159,28 +174,32 @@ def chat():
     data = request.get_json(silent=True) or {}
     user_message = (data.get("message") or "").strip()
     history = data.get("history") or []
+    lang = data.get("lang", "no")
+    if lang not in SUPPORTED_LANGS:
+        lang = "no"
 
     if not user_message:
         return jsonify({"error": "Ingen melding oppgitt."}), 400
 
     try:
-        norwegian_input, detected_lang = translate_to_norwegian(user_message)
+        lang_input, detected_lang = translate_to_lang(user_message, lang)
     except Exception as e:
         return jsonify({"error": f"Feil ved oversettelse av input: {e}"}), 500
 
-    # Hvis brukeren allerede skrev norsk, bruk originalteksten uendret
-    # (unngaar at oversetteren omformulerer den unodvendig).
-    llm_input = user_message if detected_lang == "no" else norwegian_input
+    # Hvis brukeren allerede skrev pa malspraket, bruk originalteksten
+    # uendret (unngaar at oversetteren omformulerer den unodvendig).
+    llm_input = user_message if detected_lang == lang else lang_input
 
-    translation_phrase = extract_translation_request(llm_input)
+    translation_phrase = extract_translation_request(llm_input, lang)
     if translation_phrase is not None:
         try:
-            chechen_text = translate_to_chechen(translation_phrase)
+            chechen_text = translate_to_chechen(translation_phrase, source=lang)
         except Exception as e:
             return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
 
+        template = BYPASS_REPLY_TEMPLATES.get(lang, BYPASS_REPLY_TEMPLATES["no"])
         return jsonify({
-            "reply_no": f"Du kan si: {translation_phrase}",
+            "reply_no": template.format(phrase=translation_phrase),
             "reply_che": chechen_text,
             "user_no": llm_input,
             "detected_lang": detected_lang,
@@ -191,11 +210,10 @@ def chat():
         "content": (
             "Du er samtalepartneren til en bruker som trener pa morsmalet "
             "sitt, tsjetsjensk, ved aa snakke med deg. Svar derfor alltid "
-            "pa norsk (bokmal) og aldri pa tsjetsjensk -- du kan ikke "
+            f"pa {LANG_NAMES[lang]} og aldri pa tsjetsjensk -- du kan ikke "
             "sproket, sa ikke gjett eller finn opp tsjetsjenske ord. Et "
             "eget system oversetter svaret ditt til tsjetsjensk etterpaa. "
-            "Svar naturlig og passe langt, som i en vanlig samtale, med "
-            "oppfolgingssporsmaal."
+            "Svar naturlig, som i en vanlig samtale."
         ),
     }
     messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]
@@ -222,7 +240,7 @@ def chat():
         return jsonify({"error": f"Feil fra Ollama: {e}"}), 500
 
     try:
-        chechen_text = translate_to_chechen(reply_text)
+        chechen_text = translate_to_chechen(reply_text, source=lang)
     except Exception as e:
         return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
 

@@ -113,6 +113,12 @@
     gap: 12px;
   }
   header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
   .mode-toggle {
     display: flex;
     background: #eee;
@@ -238,9 +244,15 @@
   <div class="wrap">
     <header>
       <h1>Nohchiyn AI-assistent</h1>
-      <div class="mode-toggle">
-        <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
-        <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
+      <div class="header-controls">
+        <div class="mode-toggle">
+          <button class="mode-btn active" id="lang-no-btn" type="button">NO</button>
+          <button class="mode-btn" id="lang-en-btn" type="button">EN</button>
+        </div>
+        <div class="mode-toggle">
+          <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
+          <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
+        </div>
       </div>
     </header>
     <div id="messages"></div>
@@ -268,21 +280,46 @@ const sendBtn = document.getElementById('send-btn');
 const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
+const langNoBtn = document.getElementById('lang-no-btn');
+const langEnBtn = document.getElementById('lang-en-btn');
 
 let history = [];
 let chatMode = 'assistant';
+let chatLang = 'no';
+
+const PLACEHOLDERS = {
+  assistant: {
+    no: 'Skriv noe pa tsjetsjensk eller norsk...',
+    en: 'Type something in Chechen or English...'
+  },
+  translate: {
+    no: 'Skriv noe som skal oversettes til tsjetsjensk...',
+    en: 'Type something to translate to Chechen...'
+  }
+};
+
+function updatePlaceholder() {
+  inputEl.placeholder = PLACEHOLDERS[chatMode][chatLang];
+}
 
 function setChatMode(mode) {
   chatMode = mode;
   modeAssistantBtn.classList.toggle('active', mode === 'assistant');
   modeTranslateBtn.classList.toggle('active', mode === 'translate');
-  inputEl.placeholder = mode === 'translate'
-    ? 'Skriv noe som skal oversettes til tsjetsjensk...'
-    : 'Skriv noe pa tsjetsjensk eller norsk...';
+  updatePlaceholder();
+}
+
+function setChatLang(lang) {
+  chatLang = lang;
+  langNoBtn.classList.toggle('active', lang === 'no');
+  langEnBtn.classList.toggle('active', lang === 'en');
+  updatePlaceholder();
 }
 
 modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
 modeTranslateBtn.addEventListener('click', () => setChatMode('translate'));
+langNoBtn.addEventListener('click', () => setChatLang('no'));
+langEnBtn.addEventListener('click', () => setChatLang('en'));
 
 function addBubble(role, content) {
   const div = document.createElement('div');
@@ -376,7 +413,7 @@ async function sendToAssistant(text, userBubble) {
     const response = await fetch('/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, history })
+      body: JSON.stringify({ message: text, history, lang: chatLang })
     });
 
     const result = await response.json();
@@ -386,12 +423,13 @@ async function sendToAssistant(text, userBubble) {
       return;
     }
 
-    if (result.detected_lang && result.detected_lang !== 'no') {
+    if (result.detected_lang && result.detected_lang !== chatLang) {
       const note = document.createElement('p');
       note.className = 'no-text';
       note.style.marginTop = '6px';
       note.style.opacity = '0.8';
-      note.textContent = '→ tolket som norsk: ' + result.user_no;
+      const label = chatLang === 'en' ? 'interpreted as English' : 'tolket som norsk';
+      note.textContent = '→ ' + label + ': ' + result.user_no;
       userBubble.appendChild(note);
     }
 
@@ -480,7 +518,7 @@ function startListening() {
   }
 
   recognition = new SpeechRecognitionCtor();
-  recognition.lang = 'nb-NO';
+  recognition.lang = chatLang === 'en' ? 'en-US' : 'nb-NO';
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
 
