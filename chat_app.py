@@ -56,7 +56,7 @@ except ImportError:
 MODEL_ID = "facebook/mms-tts-che"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
-WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL", "base")
+WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL", "small")
 
 AUDIO_SUFFIX_BY_MIMETYPE = {
     "audio/webm": ".webm",
@@ -339,7 +339,10 @@ def transcribe():
             audio_file.save(tmp)
             tmp_path = tmp.name
 
-        segments, _ = whisper_model.transcribe(tmp_path, language=lang)
+        # vad_filter bruker Silero VAD til aa hoppe over stillhet/stoy i
+        # opptaket -- forbedrer treffsikkerheten merkbart for mobilopptak
+        # med mer bakgrunnsstoy enn en vanlig datamaskin-mikrofon.
+        segments, _ = whisper_model.transcribe(tmp_path, language=lang, vad_filter=True)
         text = " ".join(segment.text.strip() for segment in segments).strip()
     except Exception as e:
         return jsonify({"error": f"Feil ved talegjenkjenning: {e}"}), 500

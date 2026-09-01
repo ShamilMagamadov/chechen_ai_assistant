@@ -89,11 +89,12 @@ samtalemodus helt.
 Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i headeren,
 i begge sporene.
 
-Valgfritt: bytt Whisper-modellstorrelse (standard "base") for
+Valgfritt: bytt Whisper-modellstorrelse (standard "small") for
 Safari-fallbacket:
-    macOS/Linux:  export WHISPER_MODEL=small
-    Windows (PowerShell): $env:WHISPER_MODEL="small"
-Storre modell = bedre treffsikkerhet, men tregere paa CPU.
+    macOS/Linux:  export WHISPER_MODEL=medium
+    Windows (PowerShell): $env:WHISPER_MODEL="medium"
+Storre modell = bedre treffsikkerhet, men tregere paa CPU. "base" er
+raskere, men merkbart svakere -- spesielt paa norsk.
 
 
 Test paa mobil (iPhone/Android)
