@@ -67,9 +67,62 @@ avslutte samtalemodus.
 
 Bruker nettleserens innebygde talegjenkjenning (Web Speech API),
 saa ingen ekstra oppsett trengs -- men stott varierer:
-  - Fungerer i Chrome og Edge.
-  - Fungerer ikke i Firefox eller Safari.
-  - Talegjenkjenningen er satt til norsk (nb-NO). Det finnes ingen
-    god talegjenkjenning for tsjetsjensk tale, saa du snakker paa
-    norsk (eller engelsk om du bytter sprakkode i koden), akkurat
-    som med tekst-chatten.
+  - Fungerer i Chrome og Edge (desktop og Android).
+  - Fungerer IKKE i Firefox eller Safari -- inkludert Safari paa
+    iPhone/iPad. Dette er en begrensning i iOS/Safari selv (stotter
+    ikke talegjenkjennings-API-et), ikke noe appen kan fikse. Tekst-
+    chat og Oversetter-modus fungerer helt fint paa iPhone, bare ikke
+    mikrofon-samtalen.
+  - Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i
+    headeren.
+
+
+Test paa mobil (iPhone/Android)
+================================
+
+Appen er en PWA (Progressive Web App) -- du kan legge den til paa
+hjem-skjermen paa telefonen din, saa apner den som en egen app uten
+nettleser-rammer rundt.
+
+1. Kjor "python chat_app.py" paa PC-en din som vanlig.
+2. Finn PC-ens lokale IP-adresse:
+     Windows (PowerShell): ipconfig   -- se etter "IPv4 Address"
+     (macOS/Linux: ifconfig eller ip addr)
+   Den ser typisk ut som 192.168.1.XX eller 10.0.0.XX.
+3. Sorg for at telefonen er paa SAMME wifi-nettverk som PC-en.
+4. Apne http://<PC-ens-IP>:5000 i telefonens nettleser, f.eks.
+     http://192.168.1.23:5000
+5. iPhone (Safari): trykk Del-knappen -> "Legg til paa Hjem-skjerm".
+   Android (Chrome): du far vanligvis et "Installer app"-forslag
+   automatisk, eller via meny -> "Installer app".
+
+Appen apner seg na som et eget ikon fra hjem-skjermen, akkurat som en
+vanlig app.
+
+
+Del appen med andre (test utenfor eget nettverk)
+=================================================
+
+Appen krever at Ollama (LLM-en) og TTS-modellen kjorer et sted --
+akkurat na er det din PC. Den enkleste og helt gratis maaten aa la
+andre teste den paa, uten aa sette opp noen server, er en midlertidig
+tunnel som peker til din PC:
+
+1. Sorg for at "python chat_app.py" kjorer.
+2. Installer ngrok (gratis): https://ngrok.com/download
+3. Kjor i en egen terminal:
+     ngrok http 5000
+4. ngrok gir deg en offentlig lenke (f.eks. https://abcd1234.ngrok-free.app)
+   -- del den med den du vil skal teste appen.
+
+Viktig: din PC og "python chat_app.py" maa fortsatt kjore mens noen
+tester -- ngrok tunnelerer bare til din maskin, den kjorer ikke
+appen for deg. Lenken er ogsaa midlertidig og endrer seg hver gang du
+starter ngrok paa nytt (med mindre du oppgraderer til et betalt
+ngrok-abonnement for en fast lenke).
+
+For en permanent, alltid-paa lasning (uten at din PC ma vaere paa)
+kreves ekte hosting i skyen -- det er et storre steg som enten
+koster litt (en liten server med nok RAM til Ollama) eller krever
+aa bytte LLM-motor for produksjon. Ta det opp separat naar du er
+klar for det.

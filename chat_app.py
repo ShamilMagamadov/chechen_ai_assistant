@@ -169,6 +169,14 @@ def index():
     return render_template("chat.html")
 
 
+@app.route("/sw.js")
+def service_worker():
+    # Serveres fra rot (ikke /static/) saa scope blir hele appen, ikke
+    # bare /static/ (default-scope for en service worker er mappen den
+    # ligger i).
+    return app.send_static_file("sw.js")
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True) or {}
@@ -294,4 +302,7 @@ def synthesize():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # 0.0.0.0 -- ikke bare localhost -- saa mobilen din (eller andre paa
+    # samme nettverk) kan naa appen via din PC sin lokale IP, f.eks.
+    # http://192.168.1.23:5000. Se README for hvordan du finner IP-en din.
+    app.run(host="0.0.0.0", port=5000, debug=False)
