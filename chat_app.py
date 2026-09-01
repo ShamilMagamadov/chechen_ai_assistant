@@ -221,7 +221,7 @@ def chat():
             f"pa {LANG_NAMES[lang]} og aldri pa tsjetsjensk -- du kan ikke "
             "sproket, sa ikke gjett eller finn opp tsjetsjenske ord. Et "
             "eget system oversetter svaret ditt til tsjetsjensk etterpaa. "
-            "Svar naturlig, som i en vanlig samtale."
+            "Svar naturlig, som i en vanlig samtale, men ikke lag så lange svar med mindre det gir mening."
         ),
     }
     messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]

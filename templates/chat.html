@@ -133,6 +133,13 @@
       flex: 0 0 auto;
       border-top: 1px solid var(--border);
     }
+    .translate-panel.mobile-hidden {
+      display: none;
+    }
+    .wrap.mobile-full {
+      height: 100vh;
+      height: 100dvh;
+    }
   }
   header {
     padding: 14px 20px;
@@ -334,7 +341,7 @@
 <body>
 
 <div class="layout">
-  <div class="wrap">
+  <div class="wrap mobile-full">
     <header>
       <div class="brand">
         <svg class="brand-icon" width="24" height="30" viewBox="0 0 24 30" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -364,7 +371,7 @@
     </div>
   </div>
 
-  <div class="translate-panel">
+  <div class="translate-panel mobile-hidden" id="translate-panel">
     <h2>Oversetter</h2>
     <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..." rows="1"></textarea>
     <div class="tr-status" id="tr-status"></div>
@@ -381,6 +388,8 @@ const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
+const translatePanel = document.getElementById('translate-panel');
+const wrapEl = document.querySelector('.wrap');
 
 let history = [];
 let chatMode = 'assistant';
@@ -413,6 +422,12 @@ function setChatMode(mode) {
   chatMode = mode;
   modeAssistantBtn.classList.toggle('active', mode === 'assistant');
   modeTranslateBtn.classList.toggle('active', mode === 'translate');
+  // Paa mobil er den separate Oversetter-panelen redundant naar man er i
+  // Assistent-modus (chatten har sin egen Oversetter-modus for det) --
+  // skjul den der for aa gi chatten mer plass. Paavirker ikke desktop,
+  // hvor begge panelene alltid vises side om side.
+  translatePanel.classList.toggle('mobile-hidden', mode === 'assistant');
+  wrapEl.classList.toggle('mobile-full', mode === 'assistant');
   updatePlaceholder();
 }
 
