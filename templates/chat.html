@@ -50,7 +50,9 @@
     border-radius: 8px;
     border: 1px solid #ccc;
     font-family: inherit;
-    height: 110px;
+    min-height: 60px;
+    max-height: 300px;
+    overflow-y: hidden;
   }
   .translate-panel .error {
     padding: 0;
@@ -182,8 +184,7 @@
 
   <div class="translate-panel">
     <h2>Oversetter</h2>
-    <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..."></textarea>
-    <button class="send" id="tr-btn">Oversett</button>
+    <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..." rows="1"></textarea>
     <div class="tr-output" id="tr-output">Oversettelse vises her...</div>
     <div class="tr-audio-row">
       <button class="speak-btn" id="tr-speak-btn" disabled>&#x1F50A; Les opp</button>
@@ -337,18 +338,25 @@ inputEl.addEventListener('keydown', (e) => {
 });
 
 const trInput = document.getElementById('tr-input');
-const trBtn = document.getElementById('tr-btn');
 const trOutput = document.getElementById('tr-output');
 const trSpeakBtn = document.getElementById('tr-speak-btn');
 const trError = document.getElementById('tr-error');
 let trLastText = '';
+let trDebounceTimer = null;
+
+function autoGrow(el) {
+  el.style.height = 'auto';
+  const maxHeight = parseInt(getComputedStyle(el).maxHeight, 10);
+  const newHeight = Math.min(el.scrollHeight, maxHeight);
+  el.style.height = newHeight + 'px';
+  el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
 
 async function doTranslate() {
   const text = trInput.value.trim();
   if (!text) return;
 
   trError.style.display = 'none';
-  trBtn.disabled = true;
   trSpeakBtn.disabled = true;
   trOutput.textContent = 'Oversetter...';
 
@@ -375,18 +383,23 @@ async function doTranslate() {
     trOutput.textContent = 'Oversettelse vises her...';
     trError.textContent = 'Nettverksfeil: ' + e.message;
     trError.style.display = 'block';
-  } finally {
-    trBtn.disabled = false;
   }
 }
 
-trBtn.addEventListener('click', doTranslate);
-trInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    doTranslate();
+trInput.addEventListener('input', () => {
+  autoGrow(trInput);
+  clearTimeout(trDebounceTimer);
+
+  if (!trInput.value.trim()) {
+    trOutput.textContent = 'Oversettelse vises her...';
+    trSpeakBtn.disabled = true;
+    trLastText = '';
+    return;
   }
+
+  trDebounceTimer = setTimeout(doTranslate, 600);
 });
+
 trSpeakBtn.addEventListener('click', () => {
   if (trLastText) speak(trLastText, trSpeakBtn);
 });
