@@ -391,6 +391,34 @@ const langToggleBtn = document.getElementById('lang-toggle-btn');
 const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
 
+// iOS/Safari tillater bare audio.play() naar det kan spores tilbake til
+// en ekte brukerhandling (tap/klikk) -- en avspilling utlost av en
+// asynkron kjede som ender i en timer (f.eks. stillhet-deteksjonen for
+// mikrofonen) telles IKKE som det, selv om kjeden startet med et tap.
+// Losningen er aa "laase opp" ett gjenbrukbart <audio>-element med et
+// (stille) play()-kall under en ekte brukerhandling tidlig, og siden
+// alltid gjenbruke DET SAMME elementet -- da tillater Safari senere
+// programmatiske play()-kall paa det, selv fra asynkron/timer-kontekst.
+const SILENT_AUDIO_SRC = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==';
+const chatAudio = new Audio();
+let audioUnlocked = false;
+
+function unlockAudioElement(el) {
+  el.src = SILENT_AUDIO_SRC;
+  const p = el.play();
+  if (p && p.catch) p.catch(() => {});
+  el.pause();
+}
+
+function unlockAudioIfNeeded() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  unlockAudioElement(chatAudio);
+  unlockAudioElement(trAudio);
+}
+
+document.addEventListener('pointerdown', unlockAudioIfNeeded, { once: true });
+
 let history = [];
 let chatMode = 'assistant';
 let chatLang = 'no';
@@ -470,20 +498,13 @@ function addAssistantBubble(cheText, noText) {
   btn.textContent = '\u{1F50A} Les opp';
   btn.addEventListener('click', () => speak(cheText, btn));
 
-  const audio = document.createElement('audio');
-  audio.controls = true;
-  audio.style.display = 'none';
-  audio.style.width = '100%';
-  audio.style.marginTop = '8px';
-
   div.appendChild(che);
   div.appendChild(no);
   div.appendChild(btn);
-  div.appendChild(audio);
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
-  return { btn, audio };
+  return { btn };
 }
 
 async function speak(text, btn) {
@@ -505,14 +526,12 @@ async function speak(text, btn) {
     }
 
     const blob = await response.blob();
-    const url = URL.createObjectURL(blob);
-    const audio = btn.parentElement.querySelector('audio');
-    audio.src = url;
-    audio.style.display = 'block';
+    chatAudio.pause();
+    chatAudio.src = URL.createObjectURL(blob);
 
     await new Promise((resolve) => {
-      audio.addEventListener('ended', resolve, { once: true });
-      audio.play().catch(resolve);
+      chatAudio.addEventListener('ended', resolve, { once: true });
+      chatAudio.play().catch(resolve);
     });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
@@ -854,7 +873,7 @@ const trStatus = document.getElementById('tr-status');
 const trError = document.getElementById('tr-error');
 let trLastText = '';
 let trDebounceTimer = null;
-let trAudio = null;
+let trAudio = new Audio();
 let trRequestId = 0;
 
 function autoGrow(el) {
@@ -874,7 +893,7 @@ function stopAudio() {
 async function speakTranslation(text, useCache, requestId = trRequestId) {
   if (!text) return;
 
-  if (useCache && trAudio) {
+  if (useCache) {
     trAudio.currentTime = 0;
     trAudio.play().catch(() => {});
     return;
@@ -903,7 +922,7 @@ async function speakTranslation(text, useCache, requestId = trRequestId) {
     if (requestId !== trRequestId) return;
 
     stopAudio();
-    trAudio = new Audio(URL.createObjectURL(blob));
+    trAudio.src = URL.createObjectURL(blob);
     trAudio.play().catch(() => {});
   } catch (e) {
     if (requestId !== trRequestId) return;
