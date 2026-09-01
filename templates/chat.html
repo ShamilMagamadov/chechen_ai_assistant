@@ -57,6 +57,12 @@
   .translate-panel .error {
     padding: 0;
   }
+  .tr-status {
+    font-size: 12px;
+    color: #999;
+    min-height: 14px;
+    margin: -4px 0 0;
+  }
   .tr-output {
     background: white;
     border: 1px solid #ddd;
@@ -79,6 +85,9 @@
   .tr-output.tr-loading {
     opacity: 0.6;
     cursor: wait;
+  }
+  .tr-output.tr-pending {
+    opacity: 0.55;
   }
   @media (max-width: 860px) {
     .layout {
@@ -193,6 +202,7 @@
   <div class="translate-panel">
     <h2>Oversetter</h2>
     <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..." rows="1"></textarea>
+    <div class="tr-status" id="tr-status"></div>
     <div class="tr-output" id="tr-output" title="Klikk for aa hore igjen">Oversettelse vises her...</div>
     <div class="error" id="tr-error" style="display:none;"></div>
   </div>
@@ -343,6 +353,7 @@ inputEl.addEventListener('keydown', (e) => {
 
 const trInput = document.getElementById('tr-input');
 const trOutput = document.getElementById('tr-output');
+const trStatus = document.getElementById('tr-status');
 const trError = document.getElementById('tr-error');
 let trLastText = '';
 let trDebounceTimer = null;
@@ -413,7 +424,7 @@ async function doTranslate() {
   const requestId = ++trRequestId;
 
   trError.style.display = 'none';
-  trOutput.textContent = 'Oversetter...';
+  trStatus.textContent = 'Oversetter...';
 
   try {
     const response = await fetch('/translate', {
@@ -429,18 +440,22 @@ async function doTranslate() {
     if (requestId !== trRequestId) return;
 
     if (!response.ok) {
-      trOutput.textContent = 'Oversettelse vises her...';
+      trStatus.textContent = '';
+      trOutput.classList.remove('tr-pending');
       trError.textContent = result.error || 'Ukjent feil.';
       trError.style.display = 'block';
       return;
     }
 
+    trStatus.textContent = '';
+    trOutput.classList.remove('tr-pending');
     trOutput.textContent = result.translated;
     trLastText = result.translated;
     speakTranslation(trLastText, false, requestId);
   } catch (e) {
     if (requestId !== trRequestId) return;
-    trOutput.textContent = 'Oversettelse vises her...';
+    trStatus.textContent = '';
+    trOutput.classList.remove('tr-pending');
     trError.textContent = 'Nettverksfeil: ' + e.message;
     trError.style.display = 'block';
   }
@@ -453,12 +468,16 @@ trInput.addEventListener('input', () => {
   if (!trInput.value.trim()) {
     trRequestId++; // ugyldiggjor ethvert kall som fortsatt henger igjen
     stopAudio();
+    trStatus.textContent = '';
+    trOutput.classList.remove('tr-pending');
     trOutput.textContent = 'Oversettelse vises her...';
     trLastText = '';
     trAudio = null;
     return;
   }
 
+  trStatus.textContent = 'Venter...';
+  trOutput.classList.add('tr-pending');
   trDebounceTimer = setTimeout(doTranslate, 1500);
 });
 
