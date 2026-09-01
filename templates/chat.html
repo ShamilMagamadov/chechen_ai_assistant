@@ -107,8 +107,33 @@
     padding: 16px 20px;
     border-bottom: 1px solid #ddd;
     background: white;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
   header h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .mode-toggle {
+    display: flex;
+    background: #eee;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .mode-btn {
+    border: none;
+    background: transparent;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    color: #666;
+  }
+  .mode-btn.active {
+    background: #1c1c1a;
+    color: white;
+  }
   #messages {
     flex: 1;
     overflow-y: auto;
@@ -211,7 +236,13 @@
 
 <div class="layout">
   <div class="wrap">
-    <header><h1>Nohchiyn AI-assistent</h1></header>
+    <header>
+      <h1>Nohchiyn AI-assistent</h1>
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
+        <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
+      </div>
+    </header>
     <div id="messages"></div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
@@ -235,8 +266,23 @@ const messagesEl = document.getElementById('messages');
 const inputEl = document.getElementById('input');
 const sendBtn = document.getElementById('send-btn');
 const errorBox = document.getElementById('error-box');
+const modeAssistantBtn = document.getElementById('mode-assistant-btn');
+const modeTranslateBtn = document.getElementById('mode-translate-btn');
 
 let history = [];
+let chatMode = 'assistant';
+
+function setChatMode(mode) {
+  chatMode = mode;
+  modeAssistantBtn.classList.toggle('active', mode === 'assistant');
+  modeTranslateBtn.classList.toggle('active', mode === 'translate');
+  inputEl.placeholder = mode === 'translate'
+    ? 'Skriv noe som skal oversettes til tsjetsjensk...'
+    : 'Skriv noe pa tsjetsjensk eller norsk...';
+}
+
+modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
+modeTranslateBtn.addEventListener('click', () => setChatMode('translate'));
 
 function addBubble(role, content) {
   const div = document.createElement('div');
@@ -325,15 +371,7 @@ function clearError() {
   errorBox.style.display = 'none';
 }
 
-async function sendMessage() {
-  const text = inputEl.value.trim();
-  if (!text) return;
-
-  clearError();
-  const userBubble = addBubble('user', text);
-  inputEl.value = '';
-  sendBtn.disabled = true;
-
+async function sendToAssistant(text, userBubble) {
   try {
     const response = await fetch('/chat', {
       method: 'POST',
@@ -366,9 +404,49 @@ async function sendMessage() {
     });
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
-  } finally {
-    sendBtn.disabled = false;
   }
+}
+
+async function sendToTranslateMode(text) {
+  try {
+    const response = await fetch('/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, target: 'ce' })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      showError(result.error || 'Ukjent feil.');
+      return;
+    }
+
+    const { btn } = addAssistantBubble(result.translated, text);
+    speak(result.translated, btn).then(() => {
+      if (voiceModeActive) startListening();
+    });
+  } catch (e) {
+    showError('Nettverksfeil: ' + e.message);
+  }
+}
+
+async function sendMessage() {
+  const text = inputEl.value.trim();
+  if (!text) return;
+
+  clearError();
+  const userBubble = addBubble('user', text);
+  inputEl.value = '';
+  sendBtn.disabled = true;
+
+  if (chatMode === 'translate') {
+    await sendToTranslateMode(text);
+  } else {
+    await sendToAssistant(text, userBubble);
+  }
+
+  sendBtn.disabled = false;
 }
 
 sendBtn.addEventListener('click', sendMessage);
