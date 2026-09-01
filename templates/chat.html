@@ -261,19 +261,21 @@
   .user .no-text {
     color: #c9dccf;
   }
-  .speak-btn {
-    margin-top: 8px;
-    border: none;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    color: var(--primary-dark);
-    border-radius: 8px;
-    padding: 5px 10px;
-    font-size: 13px;
-    font-weight: 600;
+  .bubble.assistant {
     cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
   }
-  .speak-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .bubble.assistant:hover {
+    background: #fffaf0;
+    border-color: var(--accent);
+  }
+  .bubble.assistant:active {
+    transform: scale(0.99);
+  }
+  .bubble.assistant.tts-loading {
+    opacity: 0.6;
+    cursor: wait;
+  }
   .mic-btn {
     border: none;
     border-radius: 10px;
@@ -351,21 +353,21 @@
         </svg>
         <div class="brand-text">
           <h1>Nohchiyn AI-assistent</h1>
-          <p class="subtitle">Laer tsjetsjensk ved aa snakke</p>
+          <p class="subtitle">Lær tsjetsjensk ved å snakke</p>
         </div>
       </div>
       <div class="header-controls">
-        <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
         <div class="mode-toggle">
           <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
         </div>
+        <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
       </div>
     </header>
     <div id="messages"></div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
-      <textarea id="input" placeholder="Skriv noe pa tsjetsjensk eller norsk..."></textarea>
+      <textarea id="input" placeholder="Si hei til den tsjetsjenske assistenten..."></textarea>
       <button class="mic-btn" id="mic-btn" type="button" title="Snakk til assistenten">&#x1F3A4;</button>
       <button class="send" id="send-btn">Send</button>
     </div>
@@ -373,9 +375,9 @@
 
   <div class="translate-panel mobile-hidden" id="translate-panel">
     <h2>Oversetter</h2>
-    <textarea id="tr-input" placeholder="Skriv noe pa norsk eller tsjetsjensk..." rows="1"></textarea>
+    <textarea id="tr-input" placeholder="Skriv noe på norsk eller tsjetsjensk..." rows="1"></textarea>
     <div class="tr-status" id="tr-status"></div>
-    <div class="tr-output" id="tr-output" title="Klikk for aa hore igjen">Oversettelse vises her...</div>
+    <div class="tr-output" id="tr-output" title="Klikk for å høre igjen">Oversettelse vises her...</div>
     <div class="error" id="tr-error" style="display:none;"></div>
   </div>
 </div>
@@ -433,8 +435,8 @@ const LANG_TITLES = { no: 'Bytt til engelsk', en: 'Switch to Norwegian' };
 
 const PLACEHOLDERS = {
   assistant: {
-    no: 'Skriv noe pa tsjetsjensk eller norsk...',
-    en: 'Type something in Chechen or English...'
+    no: 'Si hei til den tsjetsjenske assistenten...',
+    en: 'Say hi to the Chechen assistant...'
   },
   translate: {
     no: 'Skriv noe som skal oversettes til tsjetsjensk...',
@@ -484,6 +486,7 @@ function addBubble(role, content) {
 function addAssistantBubble(cheText, noText) {
   const div = document.createElement('div');
   div.className = 'bubble assistant';
+  div.title = 'Klikk for å høre igjen';
 
   const che = document.createElement('p');
   che.className = 'che-text';
@@ -493,24 +496,17 @@ function addAssistantBubble(cheText, noText) {
   no.className = 'no-text';
   no.textContent = noText;
 
-  const btn = document.createElement('button');
-  btn.className = 'speak-btn';
-  btn.textContent = '\u{1F50A} Les opp';
-  btn.addEventListener('click', () => speak(cheText, btn));
-
   div.appendChild(che);
   div.appendChild(no);
-  div.appendChild(btn);
+  div.addEventListener('click', () => speak(cheText, div));
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 
-  return { btn };
+  return { bubble: div };
 }
 
-async function speak(text, btn) {
-  btn.disabled = true;
-  const originalLabel = btn.textContent;
-  btn.textContent = 'Genererer lyd...';
+async function speak(text, el) {
+  el.classList.add('tts-loading');
 
   try {
     const response = await fetch('/synthesize', {
@@ -536,8 +532,7 @@ async function speak(text, btn) {
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
   } finally {
-    btn.disabled = false;
-    btn.textContent = originalLabel;
+    el.classList.remove('tts-loading');
   }
 }
 
@@ -578,8 +573,8 @@ async function sendToAssistant(text, userBubble) {
     history.push({ role: 'user', content: result.user_no });
     history.push({ role: 'assistant', content: result.reply_no });
 
-    const { btn } = addAssistantBubble(result.reply_che, result.reply_no);
-    speak(result.reply_che, btn).then(() => {
+    const { bubble } = addAssistantBubble(result.reply_che, result.reply_no);
+    speak(result.reply_che, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
@@ -602,8 +597,8 @@ async function sendToTranslateMode(text) {
       return;
     }
 
-    const { btn } = addAssistantBubble(result.translated, text);
-    speak(result.translated, btn).then(() => {
+    const { bubble } = addAssistantBubble(result.translated, text);
+    speak(result.translated, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
@@ -656,10 +651,10 @@ function updateMicUI() {
     micBtn.title = 'Snakk til assistenten';
   } else if (isListening) {
     micBtn.title = hasNativeSpeech
-      ? 'Lytter... (klikk for aa avslutte samtalemodus)'
-      : 'Tar opp... (klikk for aa sende)';
+      ? 'Lytter... (klikk for å avslutte samtalemodus)'
+      : 'Tar opp... (klikk for å sende)';
   } else {
-    micBtn.title = 'Samtalemodus paa (klikk for aa avslutte)';
+    micBtn.title = 'Samtalemodus på (klikk for å avslutte)';
   }
 }
 
@@ -988,7 +983,6 @@ trInput.addEventListener('input', () => {
     trOutput.classList.remove('tr-pending');
     trOutput.textContent = 'Oversettelse vises her...';
     trLastText = '';
-    trAudio = null;
     return;
   }
 

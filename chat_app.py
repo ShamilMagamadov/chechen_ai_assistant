@@ -127,7 +127,7 @@ def translate(text: str, target: str, source: str = "auto", retries: int = 3):
 
 
 SUPPORTED_LANGS = ("no", "en")
-LANG_NAMES = {"no": "norsk (bokmal)", "en": "engelsk"}
+LANG_NAMES = {"no": "norsk (bokmål)", "en": "engelsk"}
 
 
 def translate_to_chechen(text: str, source: str = "no") -> str:
@@ -231,11 +231,11 @@ def chat():
     system_prompt = {
         "role": "system",
         "content": (
-            "Du er samtalepartneren til en bruker som trener pa morsmalet "
-            "sitt, tsjetsjensk, ved aa snakke med deg. Svar derfor alltid "
-            f"pa {LANG_NAMES[lang]} og aldri pa tsjetsjensk -- du kan ikke "
-            "sproket, sa ikke gjett eller finn opp tsjetsjenske ord. Et "
-            "eget system oversetter svaret ditt til tsjetsjensk etterpaa. "
+            "Du er samtalepartneren til en bruker som trener på morsmålet "
+            "sitt, tsjetsjensk, ved å snakke med deg. Svar derfor alltid "
+            f"på {LANG_NAMES[lang]} og aldri på tsjetsjensk -- du kan ikke "
+            "språket, så ikke gjett eller finn opp tsjetsjenske ord. Et "
+            "eget system oversetter svaret ditt til tsjetsjensk etterpå. "
             "Svar naturlig, som i en vanlig samtale, men ikke lag så lange svar med mindre det gir mening."
         ),
     }
@@ -255,7 +255,7 @@ def chat():
         reply_text = ollama_response.json()["message"]["content"]
     except requests.exceptions.ConnectionError:
         return jsonify({
-            "error": "Fikk ikke kontakt med Ollama. Sjekk at Ollama kjorer "
+            "error": "Fikk ikke kontakt med Ollama. Sjekk at Ollama kjører "
                      "(kommandoen 'ollama serve', eller at Ollama-appen er "
                      "startet)."
         }), 500
