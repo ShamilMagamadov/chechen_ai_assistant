@@ -347,6 +347,7 @@ const trError = document.getElementById('tr-error');
 let trLastText = '';
 let trDebounceTimer = null;
 let trAudio = null;
+let trRequestId = 0;
 
 function autoGrow(el) {
   el.style.height = 'auto';
@@ -356,7 +357,13 @@ function autoGrow(el) {
   el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
 }
 
-async function speakTranslation(text, useCache) {
+function stopAudio() {
+  if (trAudio) {
+    trAudio.pause();
+  }
+}
+
+async function speakTranslation(text, useCache, requestId = trRequestId) {
   if (!text) return;
 
   if (useCache && trAudio) {
@@ -365,6 +372,7 @@ async function speakTranslation(text, useCache) {
     return;
   }
 
+  stopAudio();
   trOutput.classList.add('tr-loading');
 
   try {
@@ -374,6 +382,8 @@ async function speakTranslation(text, useCache) {
       body: JSON.stringify({ text })
     });
 
+    if (requestId !== trRequestId) return; // en nyere oversettelse er paa vei
+
     if (!response.ok) {
       const errJson = await response.json().catch(() => ({}));
       trError.textContent = 'Feil ved lydgenerering: ' + (errJson.error || response.statusText);
@@ -382,9 +392,13 @@ async function speakTranslation(text, useCache) {
     }
 
     const blob = await response.blob();
+    if (requestId !== trRequestId) return;
+
+    stopAudio();
     trAudio = new Audio(URL.createObjectURL(blob));
     trAudio.play().catch(() => {});
   } catch (e) {
+    if (requestId !== trRequestId) return;
     trError.textContent = 'Nettverksfeil: ' + e.message;
     trError.style.display = 'block';
   } finally {
@@ -396,6 +410,8 @@ async function doTranslate() {
   const text = trInput.value.trim();
   if (!text) return;
 
+  const requestId = ++trRequestId;
+
   trError.style.display = 'none';
   trOutput.textContent = 'Oversetter...';
 
@@ -406,7 +422,11 @@ async function doTranslate() {
       body: JSON.stringify({ text, target: 'ce' })
     });
 
+    if (requestId !== trRequestId) return; // brukeren har skrevet videre
+
     const result = await response.json();
+
+    if (requestId !== trRequestId) return;
 
     if (!response.ok) {
       trOutput.textContent = 'Oversettelse vises her...';
@@ -417,9 +437,9 @@ async function doTranslate() {
 
     trOutput.textContent = result.translated;
     trLastText = result.translated;
-    trAudio = null;
-    speakTranslation(trLastText, false);
+    speakTranslation(trLastText, false, requestId);
   } catch (e) {
+    if (requestId !== trRequestId) return;
     trOutput.textContent = 'Oversettelse vises her...';
     trError.textContent = 'Nettverksfeil: ' + e.message;
     trError.style.display = 'block';
@@ -431,13 +451,15 @@ trInput.addEventListener('input', () => {
   clearTimeout(trDebounceTimer);
 
   if (!trInput.value.trim()) {
+    trRequestId++; // ugyldiggjor ethvert kall som fortsatt henger igjen
+    stopAudio();
     trOutput.textContent = 'Oversettelse vises her...';
     trLastText = '';
     trAudio = null;
     return;
   }
 
-  trDebounceTimer = setTimeout(doTranslate, 600);
+  trDebounceTimer = setTimeout(doTranslate, 1500);
 });
 
 trOutput.addEventListener('click', () => {
