@@ -239,7 +239,8 @@ async function sendMessage() {
     history.push({ role: 'user', content: result.user_no });
     history.push({ role: 'assistant', content: result.reply_no });
 
-    addAssistantBubble(result.reply_che, result.reply_no);
+    const { btn } = addAssistantBubble(result.reply_che, result.reply_no);
+    speak(result.reply_che, btn);
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
   } finally {
