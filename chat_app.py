@@ -192,6 +192,23 @@ def chat():
     })
 
 
+@app.route("/translate", methods=["POST"])
+def translate_route():
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
+    target = data.get("target", "ce")
+
+    if not text:
+        return jsonify({"error": "Ingen tekst oppgitt."}), 400
+
+    try:
+        translated, detected_lang = translate(text, target=target, source="auto")
+    except Exception as e:
+        return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
+
+    return jsonify({"translated": translated, "detected_lang": detected_lang})
+
+
 @app.route("/synthesize", methods=["POST"])
 def synthesize():
     data = request.get_json(silent=True) or {}
