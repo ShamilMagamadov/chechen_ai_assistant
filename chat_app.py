@@ -149,7 +149,11 @@ def chat():
         "role": "system",
         "content": (
             "Du svarer alltid pa norsk (bokmal), uansett hvilket sprak "
-            "brukeren skriver pa."
+            "brukeren skriver pa. Hold svarene korte og enkle -- gjerne "
+            "1-3 setninger -- siden svaret skal oversettes til tsjetsjensk "
+            "og brukes til spraaklaering, der korte biter er lettere aa "
+            "henge med paa. Bruk lengre svar bare naar brukeren tydelig "
+            "ber om mer detalj, eller naar sporsmaalet faktisk krever det."
         ),
     }
     messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]
