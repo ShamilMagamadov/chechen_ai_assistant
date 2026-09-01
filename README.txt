@@ -118,6 +118,28 @@ nettleser-rammer rundt.
 Appen apner seg na som et eget ikon fra hjem-skjermen, akkurat som en
 vanlig app.
 
+VIKTIG for mikrofonen paa LAN-IP: nettleseren krever en "sikker
+kontekst" (HTTPS, eller "localhost") for aa gi tilgang til
+mikrofonen -- vanlig http://<LAN-IP> regnes IKKE som sikkert, saa
+mikrofon-knappen vil feile med noe sant som "Fikk ikke tilgang til
+mikrofonen: ... getUserMedia" naar du tester slik. To losninger:
+
+  a) Bruk ngrok-lenken (se under) paa telefonen istedenfor LAN-IP-en
+     -- ngrok gir ekte HTTPS, saa dette fungerer garantert.
+
+  b) Start serveren med et selvsignert HTTPS-sertifikat istedenfor:
+       pip install cryptography
+       Windows (PowerShell): $env:USE_HTTPS="1"; python chat_app.py
+       macOS/Linux: USE_HTTPS=1 python chat_app.py
+     Apne deretter https://<PC-ens-IP>:5000 (merk https, ikke http).
+     Safari vil vise en sikkerhetsadvarsel forste gang siden
+     sertifikatet ikke er fra en klarert utsteder -- trykk "Vis
+     detaljer" -> "Besok dette nettstedet" for aa fortsette. OBS:
+     hvorvidt dette faktisk laser opp mikrofontilgang varierer noe
+     mellom iOS-versjoner (Safari er strengere enn Chrome om hva som
+     telles som "sikkert nok" for selvsignerte sertifikater) -- funker
+     det ikke, bruk alternativ (a) istedenfor.
+
 
 Del appen med andre (test utenfor eget nettverk)
 =================================================

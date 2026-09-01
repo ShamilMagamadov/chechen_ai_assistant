@@ -354,4 +354,14 @@ if __name__ == "__main__":
     # 0.0.0.0 -- ikke bare localhost -- saa mobilen din (eller andre paa
     # samme nettverk) kan naa appen via din PC sin lokale IP, f.eks.
     # http://192.168.1.23:5000. Se README for hvordan du finner IP-en din.
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    #
+    # Mikrofon (getUserMedia) krever en "sikker kontekst" -- HTTPS, eller
+    # localhost -- saa den er blokkert av nettleseren over vanlig http fra
+    # en LAN-IP. Sett USE_HTTPS=1 for aa starte med et selvsignert
+    # sertifikat, som lar deg proeve dette lokalt uten ngrok (du maa
+    # godkjenne en sikkerhetsadvarsel i Safari forste gang). Se README.
+    use_https = os.environ.get("USE_HTTPS") == "1"
+    ssl_context = "adhoc" if use_https else None
+    if use_https:
+        print("Starter med selvsignert HTTPS (USE_HTTPS=1).")
+    app.run(host="0.0.0.0", port=5000, debug=False, ssl_context=ssl_context)
