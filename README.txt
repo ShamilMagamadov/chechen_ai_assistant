@@ -78,13 +78,13 @@ serveren, som transkriberer den lokalt med Whisper (faster-whisper,
 helt gratis, ingen API-nokkel). Forste gang serveren starter lastes
 Whisper-modellen ned automatisk (som med de andre modellene).
 
-Praktisk forskjell paa Safari/iPhone: siden det ikke finnes
-automatisk stille-deteksjon for opptak, maa du trykke paa
-mikrofonen EN GANG TIL for aa avslutte det du sier og sende det --
-det stopper ikke av seg selv slik det gjor i Chrome. Ellers fungerer
-samtalemodus likt: naar svaret er lest opp, begynner appen aa ta opp
-igjen automatisk til neste runde. Trykk mikrofonen mens den venter
-(ikke tar opp) for aa avslutte samtalemodus helt.
+Paa Safari/iPhone stopper opptaket automatisk naar du slutter aa
+snakke (ca. 1,6 sekund stillhet), akkurat som i Chrome -- pluss et
+sikkerhetstak paa 20 sekund uansett. Du kan ogsaa trykke mikrofonen
+en gang til for aa avslutte tidligere hvis du vil. Naar svaret er
+lest opp, begynner appen aa ta opp igjen automatisk til neste runde.
+Trykk mikrofonen mens den venter (ikke tar opp) for aa avslutte
+samtalemodus helt.
 
 Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i headeren,
 i begge sporene.

@@ -684,13 +684,76 @@ function stopListening() {
   updateMicUI();
 }
 
+let silenceCheckInterval = null;
+let recordingAudioContext = null;
+
+const SILENCE_RMS_THRESHOLD = 0.02;
+const SILENCE_STOP_MS = 1600;
+const MAX_RECORDING_MS = 20000;
+
+function startSilenceDetection(stream) {
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextCtor) return; // ingen auto-stopp, men MAX_RECORDING_MS-taket i onstop mangler da ogsaa -- ok, manuelt trykk fungerer fortsatt
+
+  recordingAudioContext = new AudioContextCtor();
+  const source = recordingAudioContext.createMediaStreamSource(stream);
+  const analyser = recordingAudioContext.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  const data = new Uint8Array(analyser.fftSize);
+
+  const startedAt = Date.now();
+  let hasSpoken = false;
+  let lastLoudAt = Date.now();
+
+  silenceCheckInterval = setInterval(() => {
+    analyser.getByteTimeDomainData(data);
+    let sumSquares = 0;
+    for (let i = 0; i < data.length; i++) {
+      const v = (data[i] - 128) / 128;
+      sumSquares += v * v;
+    }
+    const rms = Math.sqrt(sumSquares / data.length);
+
+    if (rms > SILENCE_RMS_THRESHOLD) {
+      hasSpoken = true;
+      lastLoudAt = Date.now();
+    }
+
+    const sinceLoud = Date.now() - lastLoudAt;
+    const elapsed = Date.now() - startedAt;
+
+    if ((hasSpoken && sinceLoud > SILENCE_STOP_MS) || elapsed > MAX_RECORDING_MS) {
+      stopRecording();
+    }
+  }, 200);
+}
+
+function stopSilenceDetection() {
+  if (silenceCheckInterval) {
+    clearInterval(silenceCheckInterval);
+    silenceCheckInterval = null;
+  }
+  if (recordingAudioContext) {
+    recordingAudioContext.close().catch(() => {});
+    recordingAudioContext = null;
+  }
+}
+
 async function startRecording() {
+  // Settes med en gang (for "await" under) saa et raskt andre klikk
+  // paa mikrofonen mens tillatelsen fortsatt hentes blir tolket riktig
+  // som "avslutt opptak", istedenfor aa starte enda et opptak paa toppen.
+  isListening = true;
+  updateMicUI();
+
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (e) {
     showError('Fikk ikke tilgang til mikrofonen: ' + e.message);
     voiceModeActive = false;
+    isListening = false;
     updateMicUI();
     return;
   }
@@ -703,6 +766,7 @@ async function startRecording() {
   };
 
   mediaRecorder.onstop = async () => {
+    stopSilenceDetection();
     stream.getTracks().forEach((track) => track.stop());
     isListening = false;
     updateMicUI();
@@ -713,8 +777,7 @@ async function startRecording() {
   };
 
   mediaRecorder.start();
-  isListening = true;
-  updateMicUI();
+  startSilenceDetection(stream);
 }
 
 function stopRecording() {
