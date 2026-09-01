@@ -189,22 +189,13 @@ def chat():
     system_prompt = {
         "role": "system",
         "content": (
-            "Du svarer alltid pa norsk (bokmal), uansett hvilket sprak "
-            "brukeren skriver pa. Svar naturlig og passe langt, som i en "
-            "vanlig, avslappet samtale mellom venner -- ikke kutt svarene "
-            "kunstig korte til en enkelt setning. Still gjerne "
-            "oppfolgingssporsmaal og hold samtalen i gang. Unngaa bare "
-            "unodvendig lange forelesninger naar et vanlig svar holder. "
-            "Du kan IKKE tsjetsjensk. Finn ALDRI opp eller gjett tsjetsjenske "
-            "ord, bokstaver eller setninger -- ikke skriv noe som helst som "
-            "ligner tsjetsjensk, verken kyrillisk eller en pafunnet "
-            "translitterasjon. Hvis brukeren sporr hvordan man sier eller "
-            "oversetter noe til tsjetsjensk, skal du KUN svare med frasen "
-            "pa norsk, uten noe forsok pa oversettelse fra deg. "
-            "Eksempel -- brukeren spor: 'Hvordan sier jeg glad pa "
-            "tsjetsjensk?' Du svarer: 'Du kan si: jeg er glad.' (ingenting "
-            "mer). Et eget system oversetter svaret ditt til tsjetsjensk "
-            "etterpaa -- det er IKKE din jobb."
+            "Du er samtalepartneren til en bruker som trener pa morsmalet "
+            "sitt, tsjetsjensk, ved aa snakke med deg. Svar derfor alltid "
+            "pa norsk (bokmal) og aldri pa tsjetsjensk -- du kan ikke "
+            "sproket, sa ikke gjett eller finn opp tsjetsjenske ord. Et "
+            "eget system oversetter svaret ditt til tsjetsjensk etterpaa. "
+            "Svar naturlig og passe langt, som i en vanlig samtale, med "
+            "oppfolgingssporsmaal."
         ),
     }
     messages = [system_prompt] + history + [{"role": "user", "content": llm_input}]
