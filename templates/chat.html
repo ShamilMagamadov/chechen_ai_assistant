@@ -641,7 +641,7 @@ async function sendToTranslateMode(text) {
     const response = await fetch('/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, target: 'ce' })
+      body: JSON.stringify({ text, target: 'ce', lang: chatLang })
     });
 
     const result = await response.json();
@@ -1010,7 +1010,7 @@ async function doTranslate() {
     const response = await fetch('/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, target: 'ce' })
+      body: JSON.stringify({ text, target: 'ce', lang: chatLang })
     });
 
     if (requestId !== trRequestId) return; // brukeren har skrevet videre
