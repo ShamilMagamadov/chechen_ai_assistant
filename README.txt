@@ -160,12 +160,18 @@ hjem-skjermen -- det gjelder ogsaa hvilken modus (Assistent eller
 Oversetter) du stod i. Ingenting sendes noe sted; det ligger bare
 lokalt i nettleseren paa den enheten du bruker.
 
+De siste 100 meldingene tas vare paa. Blir samtalen lengre enn det,
+faller de eldste ut av det som huskes til neste gang -- de staar
+fortsatt paa skjermen saa lenge du ikke laster siden paa nytt.
+
 I headeren vises en ovingsrekke ("3 dager") -- antall dager paa rad du
 har sendt minst en melding. Sender du ingenting en hel dag, nullstilles
-den. Hold musepekeren over den for aa se naar du ovde sist.
+den. Paa PC kan du holde musepekeren over den for aa se naar du ovde
+sist.
 
 Soppelboette-knappen i headeren tommer den lagrede samtalen naar du vil
-begynne paa nytt. Ovingsrekken beholdes.
+begynne paa nytt. Ovingsrekken beholdes, og det gjor ogsaa modusen du
+staar i.
 
 
 Test paa mobil (iPhone/Android)

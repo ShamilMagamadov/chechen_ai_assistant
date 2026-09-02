@@ -517,6 +517,11 @@ let chatLang = 'no';
 // som faktisk staar paa skjermen (inkludert den tsjetsjenske teksten, som
 // ikke ligger i history).
 const CHAT_STORAGE_KEY = 'noxchi.chat.v1';
+// Modusen ligger for seg selv, ikke inne i samtalen: den skal overleve at
+// man tommer samtalen, og aa bytte modus skal ikke skrive over selve
+// samtalen (aapner man appen i to vinduer ville et modusbytte i det ene
+// ellers overskrevet det andre vinduet sin samtale).
+const MODE_STORAGE_KEY = 'noxchi.mode.v1';
 const PRACTICE_STORAGE_KEY = 'noxchi.practice.v1';
 // Tak mot at localStorage-kvoten sprenges i en veldig lang samtale --
 // eldre meldinger faller ut av det lagrede (ikke det viste) bildet.
@@ -524,6 +529,13 @@ const MAX_STORED_ENTRIES = 100;
 const MAX_STORED_PRACTICE_DAYS = 400;
 
 let transcript = [];
+
+// Teller opp for hver sendte melding, og naar samtalen tommes. Et svar som
+// kommer inn med en gammel id horer til en samtale som ikke finnes lenger
+// og skal kastes -- ellers ville et svar paa en melding brukeren nettopp
+// slettet blitt tegnet opp og lagret paa nytt. Samme monster som
+// trRequestId bruker i Oversetter-panelet.
+let chatTurnId = 0;
 
 function readStored(key, fallback) {
   // localStorage kaster i Safari sitt private modus og hvis kvoten er
@@ -554,7 +566,6 @@ function removeStored(key) {
 
 function saveChat() {
   writeStored(CHAT_STORAGE_KEY, {
-    mode: chatMode,
     history: history.slice(-MAX_STORED_ENTRIES),
     transcript: transcript.slice(-MAX_STORED_ENTRIES)
   });
@@ -590,8 +601,10 @@ const STREAK_LABELS = {
 };
 
 const STREAK_TITLES = {
-  no: (last) => 'Øvd flere dager på rad. Sist øvd: ' + last,
-  en: (last) => 'Practised several days in a row. Last practised: ' + last
+  no: (days, last) => (days === 1 ? 'Øvd 1 dag på rad' : 'Øvd ' + days + ' dager på rad') +
+    '. Sist øvd: ' + last,
+  en: (days, last) => 'Practised ' + days + (days === 1 ? ' day' : ' days') +
+    ' in a row. Last practised: ' + last
 };
 
 const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear the conversation' };
@@ -616,7 +629,7 @@ function setChatMode(mode) {
   translatePanel.classList.toggle('mobile-hidden', mode === 'assistant');
   wrapEl.classList.toggle('mobile-full', mode === 'assistant');
   updatePlaceholder();
-  saveChat();
+  writeStored(MODE_STORAGE_KEY, mode);
 }
 
 function setChatLang(lang) {
@@ -635,6 +648,16 @@ function setChatLang(lang) {
 function dateKey(date) {
   const pad = (n) => String(n).padStart(2, '0');
   return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+function formatDay(key) {
+  // "2026-09-01" -> en lesbar dato paa brukerens sprak. Datoen tolkes
+  // lokalt (ikke som UTC, slik "2026-09-01" alene ville blitt).
+  const [y, m, d] = key.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  if (isNaN(date)) return key;
+  return date.toLocaleDateString(chatLang === 'en' ? 'en-GB' : 'nb-NO',
+    { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function readPracticeDays() {
@@ -668,8 +691,11 @@ function updateStreakBadge() {
   streakBadge.hidden = streak === 0;
   if (streak === 0) return;
 
+  // Storste dato, ikke siste element: loggen er normalt sortert, men en
+  // klokke som har staatt feil kan ha lagt igjen en dato ute av rekkefolge.
+  const last = days.reduce((a, b) => (b > a ? b : a));
   streakBadge.textContent = '🔥 ' + STREAK_LABELS[chatLang](streak);
-  streakBadge.title = STREAK_TITLES[chatLang](days[days.length - 1]);
+  streakBadge.title = STREAK_TITLES[chatLang](streak, formatDay(last));
 }
 
 function recordPractice() {
@@ -690,6 +716,11 @@ function updateClearButton() {
 function clearConversation() {
   if (!confirm(CLEAR_CONFIRMS[chatLang])) return;
 
+  // Ugyldiggjor et svar som fortsatt er underveis, saa det ikke dukker opp
+  // i den tomme samtalen etterpaa -- og stopp lyden som horer til det.
+  chatTurnId++;
+  chatAudio.pause();
+
   history = [];
   transcript = [];
   messagesEl.innerHTML = '';
@@ -706,18 +737,32 @@ function isValidTranscriptEntry(entry) {
   if (entry.role === 'assistant') {
     return typeof entry.che === 'string' && typeof entry.no === 'string';
   }
-  return entry.role === 'user' && typeof entry.text === 'string';
+  return entry.role === 'user' && typeof entry.text === 'string' &&
+    (entry.note === undefined || typeof entry.note === 'string');
 }
 
+// Bare user/assistant slipper gjennom: history sendes rett videre til
+// Ollama, saa en oppforing med rollen "system" ville blitt en ekstra
+// systemprompt som overstyrer appen sin egen.
 function isValidHistoryEntry(entry) {
-  return !!entry && typeof entry.role === 'string' && typeof entry.content === 'string';
+  return !!entry &&
+    (entry.role === 'user' || entry.role === 'assistant') &&
+    typeof entry.content === 'string';
+}
+
+function restoreMode() {
+  if (readStored(MODE_STORAGE_KEY, 'assistant') === 'translate') setChatMode('translate');
 }
 
 function restoreChat() {
   const saved = readStored(CHAT_STORAGE_KEY, null);
   if (!saved || !Array.isArray(saved.transcript)) return;
 
-  history = Array.isArray(saved.history) ? saved.history.filter(isValidHistoryEntry) : [];
+  // Bygges opp paa nytt istedenfor aa gjenbrukes som de er, saa eventuelle
+  // ekstra felter i det lagrede ikke folger med videre til Ollama.
+  history = (Array.isArray(saved.history) ? saved.history : [])
+    .filter(isValidHistoryEntry)
+    .map((entry) => ({ role: entry.role, content: entry.content }));
   transcript = saved.transcript.filter(isValidTranscriptEntry);
 
   for (const entry of transcript) {
@@ -728,8 +773,6 @@ function restoreChat() {
       if (entry.note) addInterpretedNote(bubble, entry.note);
     }
   }
-
-  if (saved.mode === 'translate') setChatMode('translate');
 }
 
 modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
@@ -817,7 +860,7 @@ function clearError() {
   errorBox.style.display = 'none';
 }
 
-async function sendToAssistant(text, userBubble, userEntry) {
+async function sendToAssistant(text, userBubble, userEntry, turnId) {
   try {
     const response = await fetch('/chat', {
       method: 'POST',
@@ -826,6 +869,8 @@ async function sendToAssistant(text, userBubble, userEntry) {
     });
 
     const result = await response.json();
+
+    if (turnId !== chatTurnId) return; // samtalen er tomt i mellomtiden
 
     if (!response.ok) {
       showError(result.error || 'Ukjent feil.');
@@ -843,16 +888,18 @@ async function sendToAssistant(text, userBubble, userEntry) {
 
     const { bubble } = addAssistantBubble(result.reply_che, result.reply_no);
     transcript.push({ role: 'assistant', che: result.reply_che, no: result.reply_no });
+    updateClearButton();
     saveChat();
     speak(result.reply_che, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
+    if (turnId !== chatTurnId) return;
     showError('Nettverksfeil: ' + e.message);
   }
 }
 
-async function sendToTranslateMode(text) {
+async function sendToTranslateMode(text, turnId) {
   try {
     const response = await fetch('/translate', {
       method: 'POST',
@@ -862,6 +909,8 @@ async function sendToTranslateMode(text) {
 
     const result = await response.json();
 
+    if (turnId !== chatTurnId) return; // samtalen er tomt i mellomtiden
+
     if (!response.ok) {
       showError(result.error || 'Ukjent feil.');
       return;
@@ -869,12 +918,14 @@ async function sendToTranslateMode(text) {
 
     const { bubble } = addAssistantBubble(result.translated, text);
     transcript.push({ role: 'assistant', che: result.translated, no: text });
+    updateClearButton();
     saveChat();
 
     speak(result.translated, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
   } catch (e) {
+    if (turnId !== chatTurnId) return;
     showError('Nettverksfeil: ' + e.message);
   }
 }
@@ -884,20 +935,23 @@ async function sendMessage() {
   if (!text) return;
 
   clearError();
+  const turnId = ++chatTurnId;
   const userBubble = addBubble('user', text);
   const userEntry = { role: 'user', text };
   transcript.push(userEntry);
   inputEl.value = '';
   sendBtn.disabled = true;
 
+  // Dagen telles naar meldingen sendes, ikke naar svaret kommer -- det er
+  // brukeren som har ovd, uavhengig av om Ollama svarte.
   recordPractice();
   updateClearButton();
   saveChat();
 
   if (chatMode === 'translate') {
-    await sendToTranslateMode(text);
+    await sendToTranslateMode(text, turnId);
   } else {
-    await sendToAssistant(text, userBubble, userEntry);
+    await sendToAssistant(text, userBubble, userEntry, turnId);
   }
 
   sendBtn.disabled = false;
@@ -955,8 +1009,9 @@ function startListening() {
   recognition.maxAlternatives = 1;
 
   recognition.onresult = (e) => {
-    const transcript = e.results[0][0].transcript;
-    inputEl.value = transcript;
+    // Ikke kalt "transcript" -- det navnet er den lagrede samtalen lenger opp.
+    const spokenText = e.results[0][0].transcript;
+    inputEl.value = spokenText;
     sendMessage();
   };
 
@@ -1289,12 +1344,23 @@ trOutput.addEventListener('click', () => {
   speakTranslation(trLastText, true);
 });
 
-// Kjores til slutt, naar alle elementene og hjelpefunksjonene over finnes:
-// setChatLang tegner headeren (inkludert ovingsrekken), restoreChat henter
-// opp forrige samtale og hvilken modus den stod i.
+// Oppstart, samlet: setChatLang tegner headeren (inkludert ovingsrekken),
+// restoreMode og restoreChat henter opp modusen og samtalen fra forrige
+// gang. restoreMode maa staa etter at knappene over har faatt sine
+// lyttere, siden den gaar veien om setChatMode.
 setChatLang('no');
+restoreMode();
 restoreChat();
 updateClearButton();
+
+// Appen ligger ofte aapen i bakgrunnen paa telefonen i dogn av gangen naar
+// den er installert som PWA -- da ville rekken i headeren fortsatt vist
+// gaarsdagens tall til man sendte noe. Regn den ut paa nytt hver gang
+// appen hentes fram igjen.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateStreakBadge();
+});
+window.addEventListener('pageshow', updateStreakBadge);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
