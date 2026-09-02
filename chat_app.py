@@ -69,6 +69,8 @@ except ImportError:
     print("  pip install -r requirements.txt")
     sys.exit(1)
 
+# Lokal modul (ligger ved siden av denne filen), saa den staar utenfor
+# try-blokken over -- den handler om manglende pip-pakker.
 import glossary
 
 MODEL_ID = "facebook/mms-tts-che"
@@ -127,17 +129,24 @@ whisper_model = load_whisper_model()
 print("Alt er klart.")
 
 
-def translate(text: str, target: str, source: str = "auto", retries: int = 3):
+def translate(text: str, target: str, source: str = "auto", glossary_lang: str = None, retries: int = 3):
     """Oversetter tekst med Google sitt gratis oversettelses-endepunkt
     (samme underliggende motor som Watu bruker). Returnerer
     (oversatt_tekst, oppdaget_kildesprak).
 
     Den lokale ordlisten (glossary.json) sjekkes forst: staar teksten der,
     brukes den verifiserte tsjetsjenske oversettelsen istedenfor Google
-    sin, og nettverkskallet droppes helt."""
-    glossary_hit = glossary.lookup(text, target, source)
+    sin, og nettverkskallet droppes helt.
+
+    glossary_lang er hvilket sprak ordlisten skal slaas opp i naar source
+    er "auto" -- Oversetter-panelet lar Google gjore spraakgjenkjenningen
+    (saa brukeren ogsaa kan skrive tsjetsjensk), men vet hvilket sprak
+    brukeren har valgt i headeren. Ordlisten trenger det, mens Google skal
+    fortsette aa faa sl=auto."""
+    lookup_lang = glossary_lang or source
+    glossary_hit = glossary.lookup(text, target, lookup_lang)
     if glossary_hit is not None:
-        return glossary_hit, (None if source == "auto" else source)
+        return glossary_hit, lookup_lang
 
     cache_key = (text, target, source)
     if cache_key in _translate_cache:
@@ -326,12 +335,18 @@ def translate_route():
     data = request.get_json(silent=True) or {}
     text = (data.get("text") or "").strip()
     target = data.get("target", "ce")
+    # Spraket brukeren har valgt i headeren -- brukes kun til aa slaa opp i
+    # ordlisten. Selve oversettelsen bruker fortsatt spraakgjenkjenning,
+    # saa man ogsaa kan skrive tsjetsjensk i Oversetter-feltet.
+    lang = data.get("lang", "no")
+    if lang not in SUPPORTED_LANGS:
+        lang = "no"
 
     if not text:
         return jsonify({"error": "Ingen tekst oppgitt."}), 400
 
     try:
-        translated, detected_lang = translate(text, target=target, source="auto")
+        translated, detected_lang = translate(text, target=target, source="auto", glossary_lang=lang)
     except Exception as e:
         return jsonify({"error": f"Feil ved oversettelse: {e}"}), 500
 

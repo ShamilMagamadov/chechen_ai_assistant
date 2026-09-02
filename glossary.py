@@ -14,6 +14,7 @@ README for formatet.
 
 import json
 import os
+import unicodedata
 
 GLOSSARY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "glossary.json")
 
@@ -24,8 +25,12 @@ CHECHEN_LANG_CODE = "ce"
 
 def normalize(text: str) -> str:
     """Nokkelen et oppslag gjores paa: liten forbokstav og normalisert
-    whitespace, slik at "  Hei  " og "hei" treffer samme oppforing."""
-    return " ".join(text.split()).lower()
+    whitespace, slik at "  Hei  " og "hei" treffer samme oppforing.
+
+    NFC-normaliserer ogsaa, siden "soster" med o-en skrevet som to
+    kodepunkter (bokstav + ring) ellers ikke ville truffet den samme
+    oppforingen skrevet som ett kodepunkt -- de ser helt like ut."""
+    return unicodedata.normalize("NFC", " ".join(text.split()).lower())
 
 
 def load_glossary(path: str = GLOSSARY_PATH) -> dict:
@@ -36,6 +41,7 @@ def load_glossary(path: str = GLOSSARY_PATH) -> dict:
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
     except FileNotFoundError:
+        print(f"Fant ingen ordliste ({path}) -- fortsetter uten den.")
         return {}
     except (OSError, ValueError) as e:
         print(f"Kunne ikke lese ordlisten ({path}): {e} -- fortsetter uten den.")
@@ -55,24 +61,21 @@ def load_glossary(path: str = GLOSSARY_PATH) -> dict:
 GLOSSARY = load_glossary()
 
 
-def lookup(text: str, target: str, source: str = "auto"):
+def lookup(text: str, target: str, source: str):
     """Returnerer den verifiserte tsjetsjenske oversettelsen av teksten,
     eller None hvis den ikke staar i ordlisten (da skal den vanlige
     oversettelses-motoren brukes som for).
 
-    Med source="auto" (Oversetter-panelet gjor ikke spraakgjenkjenning
-    selv) sokes spraakene i den rekkefolgen de staar i glossary.json, saa
-    resultatet er forutsigbart hvis samme nokkel finnes i flere sprak."""
-    if target != CHECHEN_LANG_CODE:
+    Kildespraket maa oppgis eksplisitt. Aa lete gjennom alle spraakene
+    ville gitt selvsikre feilsvar for ord som finnes i begge: engelsk
+    "fire" ville truffet den norske oppforingen for tallet fire, og norsk
+    "en" den engelske for "a/an". Uten et kjent kildesprak er det bedre aa
+    la Google gjore spraakgjenkjenningen som for."""
+    if target != CHECHEN_LANG_CODE or source not in GLOSSARY:
         return None
 
     key = normalize(text)
     if not key:
         return None
 
-    languages = [source] if source != "auto" else list(GLOSSARY)
-    for language in languages:
-        hit = GLOSSARY.get(language, {}).get(key)
-        if hit:
-            return hit
-    return None
+    return GLOSSARY[source].get(key) or None

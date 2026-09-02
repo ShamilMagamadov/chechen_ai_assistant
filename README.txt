@@ -84,7 +84,9 @@ kodeendring, bare en endring i glossary.json:
     }
 
   - Toppnivaa-noklene er kildespraket ("no" for norsk, "en" for
-    engelsk), akkurat som sprakbryteren i headeren.
+    engelsk), akkurat som sprakbryteren i headeren. Kun det spraket du
+    har valgt der slaas opp -- ellers ville engelsk "fire" truffet den
+    norske oppforingen for tallet fire.
   - Nokkelen er kildeteksten, verdien er den tsjetsjenske
     oversettelsen.
   - Oppslaget er eksakt, men taaler store/smaa bokstaver og ekstra
