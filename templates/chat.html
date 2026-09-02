@@ -223,6 +223,14 @@
   .streak[hidden] {
     display: none;
   }
+  button.streak {
+    border: none;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button.streak:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
   .mode-btn {
     border: none;
     background: transparent;
@@ -357,6 +365,125 @@
     border-color: var(--accent);
     color: var(--primary-dark);
   }
+  /* Ordtrening: ett kort av gangen, midt i det omraadet chatten ellers
+     fyller (se .wrap.practice-mode lenger ned, som skjuler chatten). */
+  .practice {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    /* "safe" gjor at et kort som er hoyere enn omraadet legges oeverst
+       istedenfor aa bli sentrert: sentrering deler overflyten paa begge
+       sider, og toppen av kortet ville da ikke kunne scrolles fram.
+       Regelen over staar igjen for nettlesere som ikke kjenner "safe". */
+    justify-content: safe center;
+    gap: 14px;
+  }
+  .practice[hidden] {
+    display: none;
+  }
+  .practice-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 22px 20px;
+    text-align: center;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .practice-card[hidden] {
+    display: none;
+  }
+  .practice-card:hover {
+    border-color: var(--accent);
+  }
+  .practice-card.tts-loading {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .practice-category {
+    margin: 0 0 10px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .practice-che {
+    font-size: 22px;
+    margin: 0;
+  }
+  .practice-card .audio-controls {
+    justify-content: center;
+    margin-top: 10px;
+  }
+  .practice-gloss {
+    margin: 14px 0 0;
+    font-size: 16px;
+  }
+  .practice-gloss[hidden] {
+    display: none;
+  }
+  .practice-reveal {
+    margin-top: 14px;
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #f5efe1;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 11px 14px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .practice-reveal:hover {
+    background: var(--primary-dark);
+  }
+  .practice-reveal[hidden] {
+    display: none;
+  }
+  .grade-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 14px;
+  }
+  .grade-row[hidden] {
+    display: none;
+  }
+  .grade-btn {
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 4px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .grade-btn:hover {
+    border-color: var(--accent);
+  }
+  .practice-status {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+  }
+  .wrap.practice-mode #messages,
+  .wrap.practice-mode .input-row {
+    display: none;
+  }
   .mic-btn {
     border: none;
     border-radius: 10px;
@@ -444,7 +571,10 @@
     .mode-btn {
       flex: 1;
       min-width: 0;
-      padding: 8px 6px;
+      /* Tre knapper skal ligge ved siden av hverandre paa en telefon uten
+         aa skyve flagg- og papirkurv-knappen ut av headeren. */
+      font-size: 12px;
+      padding: 8px 4px;
       white-space: nowrap;
     }
     .lang-flag-btn, .clear-btn {
@@ -483,17 +613,30 @@
           <p class="subtitle" id="subtitle-text">Lær tsjetsjensk ved å snakke</p>
         </div>
         <span class="streak" id="streak-chip" hidden></span>
+        <button class="streak" id="due-chip" type="button" hidden></button>
       </div>
       <div class="header-controls">
         <div class="mode-toggle">
           <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
+          <button class="mode-btn" id="mode-practice-btn" type="button">Ordtrening</button>
         </div>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
         <button class="clear-btn" id="clear-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
     </header>
     <div id="messages"></div>
+    <div class="practice" id="practice-view" hidden>
+      <div class="practice-card" id="practice-card" hidden>
+        <p class="practice-category" id="practice-category"></p>
+        <p class="che-text practice-che" id="practice-che"></p>
+        <div id="practice-audio-controls"></div>
+        <p class="practice-gloss" id="practice-gloss" hidden></p>
+        <button class="practice-reveal" id="practice-reveal" type="button"></button>
+        <div class="grade-row" id="practice-grades" hidden></div>
+      </div>
+      <p class="practice-status" id="practice-status"></p>
+    </div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
       <textarea id="input" placeholder="Si hei til den tsjetsjenske assistenten..."></textarea>
@@ -521,6 +664,7 @@ const sendBtn = document.getElementById('send-btn');
 const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
+const modePracticeBtn = document.getElementById('mode-practice-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
 const translatePanel = document.getElementById('translate-panel');
@@ -628,7 +772,9 @@ function restoreChat() {
   if (!saved) return;
 
   if (saved.lang === 'no' || saved.lang === 'en') setChatLang(saved.lang);
-  if (saved.mode === 'assistant' || saved.mode === 'translate') setChatMode(saved.mode);
+  if (saved.mode === 'assistant' || saved.mode === 'translate' || saved.mode === 'practice') {
+    setChatMode(saved.mode);
+  }
 
   history = Array.isArray(saved.history) ? saved.history.filter(isHistoryEntry) : [];
   transcript = Array.isArray(saved.transcript) ? saved.transcript.filter(isTranscriptEntry) : [];
@@ -1008,20 +1154,358 @@ const CLEAR_CONFIRMS = {
   en: 'Delete the saved conversation?'
 };
 
+// Ordtrening: en liten kortstokk med verifiserte ord og fraser, planlagt
+// med spaced repetition (en forenklet SM-2). Kortene kommer fra serveren
+// (/deck), mens NAAR hvert kort skal repeteres ligger i nettleseren --
+// som resten av tilstanden i appen, siden det hverken finnes konto eller
+// database.
+const practiceView = document.getElementById('practice-view');
+const practiceCard = document.getElementById('practice-card');
+const practiceCategory = document.getElementById('practice-category');
+const practiceChe = document.getElementById('practice-che');
+const practiceAudioControls = document.getElementById('practice-audio-controls');
+const practiceGloss = document.getElementById('practice-gloss');
+const practiceReveal = document.getElementById('practice-reveal');
+const practiceGrades = document.getElementById('practice-grades');
+const practiceStatus = document.getElementById('practice-status');
+const dueChip = document.getElementById('due-chip');
+
+const SRS_STORAGE_KEY = 'nohchiyn.srs';
+const GRADES = ['again', 'hard', 'good', 'easy'];
+const DEFAULT_EASE = 2.5;
+const MIN_EASE = 1.3;
+// Et intervall paa flere aar sier ingenting mer enn ett aar gjor, og
+// holder bare tall som ikke lenger betyr noe i lagringen.
+const MAX_INTERVAL_DAYS = 365;
+
+const PRACTICE_CARD_TITLES = {
+  no: 'Klikk for å høre ordet',
+  en: 'Click to hear the word'
+};
+
+const PRACTICE_REVEALS = { no: 'Vis oversettelse', en: 'Show translation' };
+
+const GRADE_LABELS = {
+  no: { again: 'Igjen', hard: 'Vanskelig', good: 'Bra', easy: 'Lett' },
+  en: { again: 'Again', hard: 'Hard', good: 'Good', easy: 'Easy' }
+};
+
+const PRACTICE_LEFT = {
+  no: (n) => n + ' kort igjen i dag',
+  en: (n) => n + (n === 1 ? ' card' : ' cards') + ' left today'
+};
+
+const PRACTICE_DONE = {
+  no: (next) => next ? 'Ferdig for i dag. Neste repetisjon ' + next + '.' : 'Ferdig for i dag.',
+  en: (next) => next ? 'Done for today. Next review ' + next + '.' : 'Done for today.'
+};
+
+const PRACTICE_LOADING = { no: 'Henter kortstokken...', en: 'Loading the deck...' };
+
+const PRACTICE_EMPTY = {
+  no: 'Fant ingen kort. Sjekk at deck.json ligger ved siden av chat_app.py.',
+  en: 'No cards found. Check that deck.json sits next to chat_app.py.'
+};
+
+const DUE_TITLES = {
+  no: (n) => n + ' kort å repetere i dag',
+  en: (n) => n + (n === 1 ? ' card' : ' cards') + ' to review today'
+};
+
+const CATEGORY_LABELS = {
+  greetings: { no: 'Hilsener', en: 'Greetings' },
+  courtesy: { no: 'Høflighet', en: 'Courtesy' },
+  family: { no: 'Familie', en: 'Family' },
+  everyday: { no: 'Hverdagsord', en: 'Everyday words' },
+  numbers: { no: 'Tall', en: 'Numbers' }
+};
+
+let deckCards = [];
+let deckLoaded = false;
+let srsState = {};
+let practiceQueue = [];
+let practiceCurrent = null;
+
+function addDays(key, days) {
+  // Regner i UTC av samme grunn som daysBetween: et dogn med
+  // sommertidsskifte er 23 eller 25 timer, og ville ellers kunne flytte
+  // forfallsdatoen en dag feil vei.
+  const parts = key.split('-').map(Number);
+  const date = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]) + days * 86400000);
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(date.getUTCDate()).padStart(2, '0');
+  return date.getUTCFullYear() + '-' + month + '-' + day;
+}
+
+function isDeckCard(card) {
+  return !!card && ['id', 'che', 'no', 'en'].every((field) =>
+    typeof card[field] === 'string' && card[field] !== '');
+}
+
+function isCardState(state) {
+  return !!state &&
+    typeof state.ease === 'number' && state.ease >= MIN_EASE &&
+    typeof state.interval === 'number' && state.interval >= 0 &&
+    typeof state.reps === 'number' && state.reps >= 0 &&
+    typeof state.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.due);
+}
+
+function loadSrsState() {
+  const saved = readStored(SRS_STORAGE_KEY);
+  const cards = saved && saved.cards && typeof saved.cards === 'object' ? saved.cards : {};
+  // Som med samtalen: alt som er lagret kan komme fra en eldre versjon
+  // eller vaere odelagt, og et ugyldig kort skal bare behandles som et
+  // kort uten plan (altsaa nytt) istedenfor aa stoppe hele modusen.
+  const valid = {};
+  Object.keys(cards).forEach((id) => {
+    if (isCardState(cards[id])) valid[id] = cards[id];
+  });
+  return valid;
+}
+
+function saveSrsState() {
+  writeStored(SRS_STORAGE_KEY, { cards: srsState });
+}
+
+// Forenklet SM-2: "bra" ganger intervallet med letthetsfaktoren, som
+// selv justeres opp eller ned etter hvor lett kortet satt. "Igjen"
+// nullstiller kortet og gir intervall 0, saa det kommer opp igjen i
+// samme okt istedenfor aa vente til i morgen.
+function scheduleCard(state, grade, todayKey) {
+  let ease = state ? state.ease : DEFAULT_EASE;
+  let interval = state ? state.interval : 0;
+  let reps = state ? state.reps : 0;
+
+  if (grade === 'again') {
+    ease = Math.max(MIN_EASE, ease - 0.2);
+    reps = 0;
+    interval = 0;
+  } else if (grade === 'hard') {
+    ease = Math.max(MIN_EASE, ease - 0.15);
+    reps += 1;
+    interval = reps === 1 ? 1 : Math.max(1, Math.round(interval * 1.2));
+  } else if (grade === 'good') {
+    reps += 1;
+    interval = reps === 1 ? 1 : (reps === 2 ? 3 : Math.max(1, Math.round(interval * ease)));
+  } else {
+    ease += 0.15;
+    reps += 1;
+    interval = reps === 1 ? 2 : Math.max(1, Math.round(interval * ease * 1.3));
+  }
+
+  interval = Math.min(interval, MAX_INTERVAL_DAYS);
+
+  return {
+    ease: Math.round(ease * 100) / 100,
+    interval: interval,
+    reps: reps,
+    due: addDays(todayKey, interval)
+  };
+}
+
+function dueCards() {
+  const today = dateKey(new Date());
+  // Et kort uten plan er nytt, og skal opp med en gang.
+  return deckCards.filter((card) => {
+    const state = srsState[card.id];
+    return !state || state.due <= today;
+  });
+}
+
+function nextDueDate() {
+  const today = dateKey(new Date());
+  return Object.keys(srsState)
+    .filter((id) => deckCards.some((card) => card.id === id) && srsState[id].due > today)
+    .map((id) => srsState[id].due)
+    .sort()[0] || '';
+}
+
+function updateDueChip() {
+  const due = dueCards().length;
+  dueChip.hidden = due === 0;
+  if (!due) return;
+
+  dueChip.textContent = '🃏 ' + due;
+  dueChip.title = DUE_TITLES[chatLang](due);
+}
+
+function shuffled(cards) {
+  const copy = cards.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
+// Bygges opp igjen hver gang modusen aapnes: et kort du svarte "igjen"
+// paa forfaller i dag og blir med videre, mens de du klarte er planlagt
+// fram i tid og faller ut av seg selv.
+function startPracticeSession() {
+  practiceQueue = shuffled(dueCards());
+  showNextCard();
+}
+
+function updatePracticeStatus() {
+  if (!deckLoaded) {
+    // Ellers ville "fant ingen kort" staatt der mens /deck er underveis,
+    // og bedt brukeren lete etter en fil som ikke mangler.
+    practiceStatus.textContent = PRACTICE_LOADING[chatLang];
+  } else if (!deckCards.length) {
+    practiceStatus.textContent = PRACTICE_EMPTY[chatLang];
+  } else if (practiceCurrent) {
+    practiceStatus.textContent = PRACTICE_LEFT[chatLang](practiceQueue.length + 1);
+  } else {
+    practiceStatus.textContent = PRACTICE_DONE[chatLang](nextDueDate());
+  }
+}
+
+function renderCardText(card) {
+  const category = CATEGORY_LABELS[card.category];
+  practiceCategory.textContent = category ? category[chatLang] : (card.category || '');
+  practiceChe.textContent = card.che;
+  practiceGloss.textContent = card[chatLang];
+}
+
+function renderPracticeCard() {
+  const card = practiceCurrent;
+  practiceCard.hidden = !card;
+  updatePracticeStatus();
+  if (!card) return;
+
+  renderCardText(card);
+  practiceGloss.hidden = true;
+  practiceReveal.hidden = false;
+  practiceGrades.hidden = true;
+}
+
+function showNextCard() {
+  practiceCurrent = practiceQueue.shift() || null;
+  renderPracticeCard();
+}
+
+function revealCurrentCard() {
+  if (!practiceCurrent) return;
+  practiceGloss.hidden = false;
+  practiceReveal.hidden = true;
+  practiceGrades.hidden = false;
+  updatePracticeStatus();
+}
+
+function gradeCurrentCard(grade) {
+  const card = practiceCurrent;
+  if (!card) return;
+
+  const today = dateKey(new Date());
+  const state = scheduleCard(srsState[card.id], grade, today);
+  srsState[card.id] = state;
+  saveSrsState();
+  recordPractice(); // repetisjon teller i ovingsrekken, som en melding
+  updateDueChip();
+
+  // Intervall 0 betyr "ikke sitt enda" -- kortet legges bakerst i okten
+  // istedenfor aa vente til neste dag.
+  if (state.interval === 0) practiceQueue.push(card);
+  showNextCard();
+}
+
+function applyPracticeLabels() {
+  practiceCard.title = PRACTICE_CARD_TITLES[chatLang];
+  practiceReveal.textContent = PRACTICE_REVEALS[chatLang];
+  practiceGrades.querySelectorAll('.grade-btn').forEach((btn) => {
+    btn.textContent = GRADE_LABELS[chatLang][btn.dataset.grade];
+  });
+  // Bare teksten byttes -- et kort som er avslort skal ikke skjule seg
+  // igjen bare fordi man byttet sprak midt i.
+  if (practiceCurrent) renderCardText(practiceCurrent);
+  updateDueChip();
+  updatePracticeStatus();
+}
+
+// Samme grunn som for ovingsrekken: PWA-en paa mobil vekkes fra
+// bakgrunnen istedenfor aa lastes paa nytt, saa uten dette ville
+// telleren staatt paa gaarsdagens tall etter midnatt.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  updateDueChip();
+  // Kort kan ha forfalt mens appen laa i bakgrunnen. Henter dem naar
+  // okten allerede er ferdig -- et kort som staar aapent avbrytes ikke.
+  if (chatMode === 'practice' && !practiceCurrent) startPracticeSession();
+});
+
+GRADES.forEach((grade) => {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'grade-btn';
+  btn.dataset.grade = grade;
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation(); // kortet spiller av lyd naar man klikker paa det
+    gradeCurrentCard(grade);
+  });
+  practiceGrades.appendChild(btn);
+});
+
+practiceReveal.addEventListener('click', (e) => {
+  e.stopPropagation();
+  revealCurrentCard();
+});
+
+practiceCard.addEventListener('click', () => {
+  if (practiceCurrent) speak(practiceCurrent.che, practiceCard);
+});
+
+practiceAudioControls.appendChild(createAudioControls(() => {
+  if (practiceCurrent) speak(practiceCurrent.che, practiceCard);
+}));
+
+// Bade Ordtrening-knappen og kort-telleren i headeren gaar hit, saa en
+// okt alltid bygges opp med kortene som faktisk forfaller akkurat na.
+function openPractice() {
+  stopVoiceMode();
+  clearError(); // en feilmelding fra chatten hoerer ikke hjemme her
+  setChatMode('practice');
+  startPracticeSession();
+  saveChat();
+}
+
+dueChip.addEventListener('click', openPractice);
+
+async function loadDeck() {
+  try {
+    const response = await fetch('/deck');
+    const result = await response.json();
+    deckCards = Array.isArray(result.cards) ? result.cards.filter(isDeckCard) : [];
+  } catch (e) {
+    deckCards = []; // uten kortstokk sier modusen bare fra at den er tom
+  }
+
+  deckLoaded = true;
+  srsState = loadSrsState();
+  updateDueChip();
+  if (chatMode === 'practice') startPracticeSession();
+}
+
 function updatePlaceholder() {
-  inputEl.placeholder = PLACEHOLDERS[chatMode][chatLang];
+  // Ordtrening har ikke noe skrivefelt.
+  const placeholder = PLACEHOLDERS[chatMode];
+  if (placeholder) inputEl.placeholder = placeholder[chatLang];
 }
 
 function setChatMode(mode) {
   chatMode = mode;
   modeAssistantBtn.classList.toggle('active', mode === 'assistant');
   modeTranslateBtn.classList.toggle('active', mode === 'translate');
-  // Paa mobil er den separate Oversetter-panelen redundant naar man er i
-  // Assistent-modus (chatten har sin egen Oversetter-modus for det) --
-  // skjul den der for aa gi chatten mer plass. Paavirker ikke desktop,
-  // hvor begge panelene alltid vises side om side.
-  translatePanel.classList.toggle('mobile-hidden', mode === 'assistant');
-  wrapEl.classList.toggle('mobile-full', mode === 'assistant');
+  modePracticeBtn.classList.toggle('active', mode === 'practice');
+  // Paa mobil er den separate Oversetter-panelen redundant i de andre
+  // modusene (chatten har sin egen Oversetter-modus, og ordtreningen
+  // trenger plassen) -- skjul den der. Paavirker ikke desktop, hvor
+  // begge panelene alltid vises side om side.
+  translatePanel.classList.toggle('mobile-hidden', mode !== 'translate');
+  wrapEl.classList.toggle('mobile-full', mode !== 'translate');
+  wrapEl.classList.toggle('practice-mode', mode === 'practice');
+  practiceView.hidden = mode !== 'practice';
   updatePlaceholder();
 }
 
@@ -1034,14 +1518,17 @@ function setChatLang(lang) {
   updatePlaceholder();
   updateStreak();
   refreshAudioControls();
+  applyPracticeLabels();
 }
 
 setChatLang('no');
 loadPlaybackRate();
 restoreChat();
+loadDeck();
 
 modeAssistantBtn.addEventListener('click', () => { setChatMode('assistant'); saveChat(); });
 modeTranslateBtn.addEventListener('click', () => { setChatMode('translate'); saveChat(); });
+modePracticeBtn.addEventListener('click', openPractice);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();
@@ -1437,6 +1924,37 @@ function stopRecording() {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
     mediaRecorder.stop();
   }
+}
+
+// Mikrofonen ligger i skrivefeltet, som er skjult i ordtrening -- da maa
+// samtalemodus ogsaa avsluttes, ellers ville den fortsatt lyttet og sendt
+// meldinger til en chat brukeren ikke ser.
+//
+// Denne AVBRYTER, i motsetning til mikrofon-knappen, som avslutter
+// yttringen og sender den: bade recognition.stop() og mediaRecorder.stop()
+// leverer det som er tatt opp (via onresult / onstop), saa uten aa koble
+// fra de handlererne ville det du sa rett for byttet blitt sendt til
+// chatten -- og svaret lest hoyt -- mens du staar i ordtreningen.
+function stopVoiceMode() {
+  if (!voiceModeActive) return;
+  voiceModeActive = false;
+
+  if (recognition) {
+    recognition.onresult = null;
+    recognition.onend = null;
+    recognition.abort(); // abort() forkaster resultatet, stop() leverer det
+  }
+
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.onstop = null;
+    mediaRecorder.stop();
+    // onstop ryddet ellers opp -- na maa vi gjore det selv.
+    stopSilenceDetection();
+    mediaRecorder.stream.getTracks().forEach((track) => track.stop());
+  }
+
+  isListening = false;
+  updateMicUI();
 }
 
 function resumeVoiceModeIfActive() {

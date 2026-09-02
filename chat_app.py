@@ -69,8 +69,9 @@ except ImportError:
     print("  pip install -r requirements.txt")
     sys.exit(1)
 
-# Lokal modul (ligger ved siden av denne filen), saa den staar utenfor
+# Lokale moduler (ligger ved siden av denne filen), saa de staar utenfor
 # try-blokken over -- den handler om manglende pip-pakker.
+import deck
 import glossary
 
 MODEL_ID = "facebook/mms-tts-che"
@@ -378,6 +379,14 @@ def gloss_route():
         return jsonify({"error": f"Feil ved oppslag: {e}"}), 500
 
     return jsonify({"gloss": translated})
+
+
+@app.route("/deck")
+def deck_route():
+    """Kortstokken til ordtreningen. Selve repetisjons-planen ligger i
+    nettleseren (localStorage), saa serveren leverer bare selve kortene
+    -- de er like for alle."""
+    return jsonify({"cards": deck.DECK})
 
 
 @app.route("/synthesize", methods=["POST"])

@@ -153,18 +153,88 @@ svarer med en gang. Du kan fortsatt klikke selve boblen (eller
 oversettelsen) for aa hore den om igjen som for.
 
 
+Ordtrening -- ov inn ord med spaced repetition
+===============================================
+
+Tredje knapp i headeren ("Ordtrening") er en kortstokk med vanlige ord
+og fraser. Du ser ordet paa tsjetsjensk, kan trykke paa kortet for aa
+hore det (samme lokale TTS som ellers i appen, med de samme knappene for
+aa gjenta og spille sakte), og trykker "Vis oversettelse" naar du har
+proevd aa huske det selv.
+
+Deretter sier du hvor godt det satt:
+
+    Igjen      satt ikke -- kortet kommer opp igjen i denne okten
+    Vanskelig  husket det saavidt -- kort intervall
+    Bra        husket det -- intervallet vokser (1 dag, 3 dager, ...)
+    Lett       satt umiddelbart -- lengre hopp
+
+Planleggingen er en forenklet SM-2, den klassiske spaced
+repetition-algoritmen: hvert kort har en letthetsfaktor som justeres
+opp naar kortet sitter og ned naar det ikke gjor det, og intervallet
+ganges med den. Ord du sliter med kommer dermed ofte tilbake, mens de
+du kan dukker opp sjeldnere -- det er den delen som gjor at ord
+faktisk fester seg.
+
+Kort-ikonet i headeren viser hvor mange kort som skal repeteres i dag;
+trykk paa tallet for aa gaa rett til okten. Er du ferdig for i dag, sier
+modusen fra naar neste repetisjon kommer.
+
+Repetisjons-planen ligger i nettleseren (localStorage), som samtalen og
+ovingsrekken -- ingen konto, ingen database, ingenting sendes til noen
+server. Et repetert kort teller ogsaa i ovingsrekken.
+
+
+Rett opp eller utvid kortstokken
+=================================
+
+Kortene ligger i deck.json ved siden av chat_app.py. Aa endre dem
+krever ingen kodeendring:
+
+    {
+      "cards": [
+        {
+          "id": "good-morning",
+          "che": "<tsjetsjensk>",
+          "no": "<norsk>",
+          "en": "<engelsk>",
+          "category": "greetings"
+        }
+      ]
+    }
+
+  - "id" er nokkelen repetisjons-planen lagres under i nettleseren.
+    Endrer du en id, starter det kortet paa nytt for alle som allerede
+    har ovd paa det -- la den staa naar du bare retter teksten.
+  - "category" er valgfri og vises som en liten overskrift paa kortet.
+    Kjente verdier: greetings, courtesy, family, everyday, numbers.
+    Andre verdier vises som de er.
+  - Kort som mangler felt, eller har en id som er brukt fra for, hoppes
+    over (serveren sier fra i terminalen).
+  - Endringer leses inn naar appen starter, saa start den paa nytt
+    etterpaa.
+
+Startkortstokken er bevisst liten (32 kort), og alle oppforingene er
+hentet fra de samme verifiserte oversettelsene som glossary.json -- ikke
+fra maskinoversettelse. Et feil kort er verre enn ingen kort her:
+spaced repetition driller det aktivt inn til du husker det. Er du
+tsjetsjensktalende og ser en feil, eller vil utvide kortstokken: rett
+i deck.json og send en pull request, akkurat som med ordlisten.
+
+
 Samtalen huskes, og du far en ovingsrekke
 ==========================================
 
 Chatten lagres i nettleseren (localStorage), saa du kan laste siden
 paa nytt -- eller lukke og aapne PWA-en paa telefonen -- uten aa miste
-samtalen. Modusen (Assistent/Oversetter) og sprakvalget huskes ogsaa.
+samtalen. Modusen (Assistent/Oversetter/Ordtrening) og sprakvalget
+huskes ogsaa.
 
 I headeren vises en ovingsrekke (flamme-ikonet): antall dager paa rad
-du har sendt minst en melding. Rekken staar saa lenge du ovde i dag
-eller i gaar, og nullstilles forst naar du hopper over en hel dag. Paa
-en datamaskin kan du holde musepekeren over tallet for aa se naar du
-sist ovde.
+du har sendt minst en melding eller repetert et kort i ordtreningen.
+Rekken staar saa lenge du ovde i dag eller i gaar, og nullstilles forst
+naar du hopper over en hel dag. Paa en datamaskin kan du holde
+musepekeren over tallet for aa se naar du sist ovde.
 
 Trykk papirkurv-ikonet i headeren for aa slette den lagrede samtalen og
 starte paa nytt. Ovingsrekken beholdes.
