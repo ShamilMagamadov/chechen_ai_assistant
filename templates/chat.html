@@ -195,7 +195,7 @@
     padding: 3px;
     gap: 2px;
   }
-  .lang-flag-btn {
+  .lang-flag-btn, .clear-btn {
     border: none;
     background: rgba(255, 255, 255, 0.12);
     border-radius: 10px;
@@ -204,8 +204,24 @@
     padding: 7px 10px;
     cursor: pointer;
   }
-  .lang-flag-btn:hover {
+  .lang-flag-btn:hover, .clear-btn:hover {
     background: rgba(255, 255, 255, 0.2);
+  }
+  .streak {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #f0e6c8;
+    white-space: nowrap;
+  }
+  /* display-regelen over slaar ellers ut hidden-attributtet. */
+  .streak[hidden] {
+    display: none;
   }
   .mode-btn {
     border: none;
@@ -367,7 +383,7 @@
       padding: 8px 6px;
       white-space: nowrap;
     }
-    .lang-flag-btn {
+    .lang-flag-btn, .clear-btn {
       flex: 0 0 auto;
     }
     .input-row {
@@ -402,6 +418,7 @@
           <h1>Noxchi AI</h1>
           <p class="subtitle" id="subtitle-text">Lær tsjetsjensk ved å snakke</p>
         </div>
+        <span class="streak" id="streak-chip" hidden></span>
       </div>
       <div class="header-controls">
         <div class="mode-toggle">
@@ -409,6 +426,7 @@
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
         </div>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
+        <button class="clear-btn" id="clear-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
     </header>
     <div id="messages"></div>
@@ -440,6 +458,8 @@ const langToggleBtn = document.getElementById('lang-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
 const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
+const streakChip = document.getElementById('streak-chip');
+const clearBtn = document.getElementById('clear-btn');
 
 // iOS/Safari tillater bare audio.play() naar det kan spores tilbake til
 // en ekte brukerhandling (tap/klikk) -- en avspilling utlost av en
@@ -470,8 +490,166 @@ function unlockAudioIfNeeded() {
 document.addEventListener('pointerdown', unlockAudioIfNeeded, { once: true });
 
 let history = [];
+// Det som faktisk staar paa skjermen. "history" er bare det LLM-en
+// trenger (ren tekst paa maalspraket), mens boblene i tillegg viser
+// tsjetsjensk og ev. en tolknings-note -- begge deler maa lagres for aa
+// kunne gjenskape samtalen etter en omlasting.
+let transcript = [];
+// Okes naar samtalen tommes, saa et svar som allerede var underveis ikke
+// dukker opp i (og lagres til) den tomme samtalen etterpaa. Samme
+// idiom som trRequestId i oversetter-panelet.
+let chatEpoch = 0;
 let chatMode = 'assistant';
 let chatLang = 'no';
+
+// Samtalen og oevingsloggen lagres bare i nettleseren. Appen har
+// hverken konto eller database, saa localStorage holder alt lokalt paa
+// enheten -- og gjor at en omlasting (eller at mobilen kaster fanen med
+// PWA-en i bakgrunnen) ikke lenger sletter samtalen.
+const CHAT_STORAGE_KEY = 'nohchiyn.chat';
+const PRACTICE_STORAGE_KEY = 'nohchiyn.practice';
+const MAX_STORED_MESSAGES = 100;
+const MAX_STORED_PRACTICE_DAYS = 400;
+
+function readStored(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    // Privat modus, avslaatt lagring eller odelagt JSON -- appen skal
+    // fungere som for uansett, bare uten aa huske noe.
+    return null;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    // Full kvote eller avslaatt lagring -- ingenting aa gjore, fortsett.
+  }
+}
+
+function saveChat() {
+  writeStored(CHAT_STORAGE_KEY, {
+    mode: chatMode,
+    lang: chatLang,
+    history: history.slice(-MAX_STORED_MESSAGES),
+    transcript: transcript.slice(-MAX_STORED_MESSAGES)
+  });
+}
+
+// Alt som er lagret valideres for det brukes. Innholdet kan vaere skrevet
+// av en eldre versjon av appen, eller vaere delvis odelagt -- og siden
+// hele siden er ett <script>, ville en feil her stoppet resten av
+// koden (inkludert knappen som tommer samtalen) ved hver lasting.
+function isHistoryEntry(entry) {
+  return !!entry && (entry.role === 'user' || entry.role === 'assistant') &&
+    typeof entry.content === 'string';
+}
+
+function isTranscriptEntry(entry) {
+  if (!entry) return false;
+  if (entry.role === 'assistant') {
+    return typeof entry.che === 'string' && typeof entry.no === 'string';
+  }
+  return entry.role === 'user' && typeof entry.text === 'string';
+}
+
+function restoreChat() {
+  const saved = readStored(CHAT_STORAGE_KEY);
+  if (!saved) return;
+
+  if (saved.lang === 'no' || saved.lang === 'en') setChatLang(saved.lang);
+  if (saved.mode === 'assistant' || saved.mode === 'translate') setChatMode(saved.mode);
+
+  history = Array.isArray(saved.history) ? saved.history.filter(isHistoryEntry) : [];
+  transcript = Array.isArray(saved.transcript) ? saved.transcript.filter(isTranscriptEntry) : [];
+
+  transcript.forEach((entry) => {
+    if (entry.role === 'assistant') {
+      addAssistantBubble(entry.che, entry.no);
+    } else {
+      addBubble('user', entry.text, entry.note);
+    }
+  });
+}
+
+function dateKey(date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return date.getFullYear() + '-' + month + '-' + day;
+}
+
+function daysBetween(fromKey, toKey) {
+  // Regner om til UTC forst -- ellers gir sommertidsskiftet dogn paa 23
+  // eller 25 timer, og en rekke kunne brytes feilaktig den natten.
+  const from = fromKey.split('-').map(Number);
+  const to = toKey.split('-').map(Number);
+  const fromMs = Date.UTC(from[0], from[1] - 1, from[2]);
+  const toMs = Date.UTC(to[0], to[1] - 1, to[2]);
+  return Math.round((toMs - fromMs) / 86400000);
+}
+
+function loadPracticeDays() {
+  const saved = readStored(PRACTICE_STORAGE_KEY);
+  const days = saved && Array.isArray(saved.days) ? saved.days : [];
+  // Datoer fram i tid hoppes over: har klokka paa enheten staatt feil en
+  // gang, ville en slik dato ellers ligget oeverst i loggen og holdt
+  // rekken paa null for alltid.
+  const today = dateKey(new Date());
+  return days.filter((day) =>
+    typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today);
+}
+
+function currentStreak(days) {
+  // Teller sammenhengende dager bakover fra siste oving. Ovde du sist i
+  // gaar staar rekken fortsatt -- den brytes forst naar en hel dag er
+  // hoppet over.
+  const unique = Array.from(new Set(days)).sort().reverse();
+  if (!unique.length) return 0;
+
+  const sinceLast = daysBetween(unique[0], dateKey(new Date()));
+  if (sinceLast !== 0 && sinceLast !== 1) return 0;
+
+  let streak = 1;
+  for (let i = 1; i < unique.length; i++) {
+    if (daysBetween(unique[i], unique[i - 1]) !== 1) break;
+    streak++;
+  }
+  return streak;
+}
+
+function updateStreak() {
+  const days = loadPracticeDays();
+  const streak = currentStreak(days);
+
+  streakChip.hidden = streak === 0;
+  if (!streak) return;
+
+  const practicedToday = days.indexOf(dateKey(new Date())) !== -1;
+  streakChip.textContent = '🔥 ' + streak;
+  streakChip.title = STREAK_TITLES[chatLang](streak, practicedToday);
+}
+
+// PWA-en paa mobil blir vanligvis vekket igjen fra bakgrunnen istedenfor
+// aa lastes paa nytt -- uten dette ville rekken blitt staaende paa
+// gaarsdagens tall etter midnatt.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) updateStreak();
+});
+
+function recordPractice() {
+  const today = dateKey(new Date());
+  const days = loadPracticeDays();
+
+  if (days.indexOf(today) === -1) {
+    days.push(today);
+    days.sort();
+    writeStored(PRACTICE_STORAGE_KEY, { days: days.slice(-MAX_STORED_PRACTICE_DAYS) });
+  }
+  updateStreak();
+}
 
 // Flagg-emoji rendres som bokstavkoder istedenfor ekte flagg i Chrome pa
 // Windows, saa vi tegner flaggene som SVG istedenfor aa stole paa emoji.
@@ -497,6 +675,22 @@ const SUBTITLES = {
   en: 'Learn Chechen by speaking'
 };
 
+// Funksjoner (og ikke faste strenger som de andre tabellene her) fordi
+// teksten boyes etter antall dager.
+const STREAK_TITLES = {
+  no: (streak, today) => streak + (streak === 1 ? ' dag' : ' dager') +
+    ' på rad, sist øvd ' + (today ? 'i dag' : 'i går'),
+  en: (streak, today) => streak + (streak === 1 ? ' day' : ' days') +
+    ' in a row, last practised ' + (today ? 'today' : 'yesterday')
+};
+
+const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear conversation' };
+
+const CLEAR_CONFIRMS = {
+  no: 'Slette den lagrede samtalen?',
+  en: 'Delete the saved conversation?'
+};
+
 function updatePlaceholder() {
   inputEl.placeholder = PLACEHOLDERS[chatMode][chatLang];
 }
@@ -519,19 +713,47 @@ function setChatLang(lang) {
   langToggleBtn.innerHTML = LANG_FLAGS[lang];
   langToggleBtn.title = LANG_TITLES[lang];
   subtitleEl.textContent = SUBTITLES[lang];
+  clearBtn.title = CLEAR_TITLES[lang];
   updatePlaceholder();
+  updateStreak();
 }
 
 setChatLang('no');
+restoreChat();
 
-modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
-modeTranslateBtn.addEventListener('click', () => setChatMode('translate'));
-langToggleBtn.addEventListener('click', () => setChatLang(chatLang === 'no' ? 'en' : 'no'));
+modeAssistantBtn.addEventListener('click', () => { setChatMode('assistant'); saveChat(); });
+modeTranslateBtn.addEventListener('click', () => { setChatMode('translate'); saveChat(); });
+langToggleBtn.addEventListener('click', () => {
+  setChatLang(chatLang === 'no' ? 'en' : 'no');
+  saveChat();
+});
 
-function addBubble(role, content) {
+clearBtn.addEventListener('click', () => {
+  if (!transcript.length) return;
+  if (!confirm(CLEAR_CONFIRMS[chatLang])) return;
+
+  chatEpoch++;
+  history = [];
+  transcript = [];
+  messagesEl.innerHTML = '';
+  clearError();
+  saveChat();
+});
+
+function appendBubbleNote(bubble, text) {
+  const note = document.createElement('p');
+  note.className = 'no-text';
+  note.style.marginTop = '6px';
+  note.style.opacity = '0.8';
+  note.textContent = text;
+  bubble.appendChild(note);
+}
+
+function addBubble(role, content, note) {
   const div = document.createElement('div');
   div.className = 'bubble ' + role;
   div.textContent = content;
+  if (note) appendBubbleNote(div, note);
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
@@ -599,7 +821,7 @@ function clearError() {
   errorBox.style.display = 'none';
 }
 
-async function sendToAssistant(text, userBubble) {
+async function sendToAssistant(text, userBubble, userEntry, epoch) {
   try {
     const response = await fetch('/chat', {
       method: 'POST',
@@ -609,23 +831,23 @@ async function sendToAssistant(text, userBubble) {
 
     const result = await response.json();
 
+    if (epoch !== chatEpoch) return; // samtalen ble tomt mens vi ventet
+
     if (!response.ok) {
       showError(result.error || 'Ukjent feil.');
       return;
     }
 
     if (result.detected_lang && result.detected_lang !== chatLang) {
-      const note = document.createElement('p');
-      note.className = 'no-text';
-      note.style.marginTop = '6px';
-      note.style.opacity = '0.8';
       const label = chatLang === 'en' ? 'interpreted as English' : 'tolket som norsk';
-      note.textContent = '→ ' + label + ': ' + result.user_no;
-      userBubble.appendChild(note);
+      const noteText = '→ ' + label + ': ' + result.user_no;
+      appendBubbleNote(userBubble, noteText);
+      userEntry.note = noteText;
     }
 
     history.push({ role: 'user', content: result.user_no });
     history.push({ role: 'assistant', content: result.reply_no });
+    transcript.push({ role: 'assistant', che: result.reply_che, no: result.reply_no });
 
     const { bubble } = addAssistantBubble(result.reply_che, result.reply_no);
     speak(result.reply_che, bubble).then(() => {
@@ -636,7 +858,7 @@ async function sendToAssistant(text, userBubble) {
   }
 }
 
-async function sendToTranslateMode(text) {
+async function sendToTranslateMode(text, epoch) {
   try {
     const response = await fetch('/translate', {
       method: 'POST',
@@ -646,10 +868,14 @@ async function sendToTranslateMode(text) {
 
     const result = await response.json();
 
+    if (epoch !== chatEpoch) return; // samtalen ble tomt mens vi ventet
+
     if (!response.ok) {
       showError(result.error || 'Ukjent feil.');
       return;
     }
+
+    transcript.push({ role: 'assistant', che: result.translated, no: text });
 
     const { bubble } = addAssistantBubble(result.translated, text);
     speak(result.translated, bubble).then(() => {
@@ -666,15 +892,23 @@ async function sendMessage() {
 
   clearError();
   const userBubble = addBubble('user', text);
+  const userEntry = { role: 'user', text };
+  const epoch = chatEpoch;
+  transcript.push(userEntry);
+  recordPractice();
+  // Lagres med en gang: svaret kan ta over et minutt, og blir fanen
+  // kastet i mellomtiden skal meldingen din likevel ligge der etterpaa.
+  saveChat();
   inputEl.value = '';
   sendBtn.disabled = true;
 
   if (chatMode === 'translate') {
-    await sendToTranslateMode(text);
+    await sendToTranslateMode(text, epoch);
   } else {
-    await sendToAssistant(text, userBubble);
+    await sendToAssistant(text, userBubble, userEntry, epoch);
   }
 
+  if (epoch === chatEpoch) saveChat();
   sendBtn.disabled = false;
 }
 
@@ -730,8 +964,7 @@ function startListening() {
   recognition.maxAlternatives = 1;
 
   recognition.onresult = (e) => {
-    const transcript = e.results[0][0].transcript;
-    inputEl.value = transcript;
+    inputEl.value = e.results[0][0].transcript;
     sendMessage();
   };
 
