@@ -151,6 +151,20 @@ Valgfritt: overstyr hvilken Whisper-modellstorrelse som brukes
     Windows (PowerShell): $env:WHISPER_MODEL="medium"
 
 
+Trykk paa et ord for aa se hva det betyr
+=========================================
+
+En hel setning pa tsjetsjensk sier lite om hvilket ord som er hvilket.
+Trykk derfor pa et enkelt ord i et svar (eller i oversettelsen i
+panelet), saa slaas akkurat det ordet opp for seg selv og vises i en
+liten boks ved siden av. Trykk utenfor, eller Escape, for aa lukke den.
+
+Oppslaget er en maskinoversettelse av ordet alene, uten setningen rundt,
+saa det er ment som en pekepinn -- ikke en ordbok. Boksen sier ogsaa fra
+om det. Det samme ordet slaas bare opp en gang; etterpa ligger svaret i
+minnet (bade i nettleseren og i serverens oversettelses-cache).
+
+
 Ov paa uttalen: hor det om igjen, og saktere
 =============================================
 

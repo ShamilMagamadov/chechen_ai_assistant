@@ -293,6 +293,46 @@
     opacity: 0.6;
     cursor: wait;
   }
+  .gloss-word {
+    cursor: pointer;
+    border-radius: 3px;
+  }
+  .gloss-word:hover {
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  .gloss-word.gloss-active {
+    background: rgba(200, 149, 46, 0.3);
+  }
+  .gloss-popover {
+    position: fixed;
+    z-index: 10;
+    max-width: 260px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 6px 18px rgba(43, 36, 32, 0.18);
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--text);
+  }
+  .gloss-headword {
+    margin: 0 0 2px;
+    font-weight: 700;
+    color: var(--primary-dark);
+  }
+  .gloss-body {
+    margin: 0;
+  }
+  .gloss-body.gloss-failed {
+    color: var(--danger);
+  }
+  .gloss-note {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
   .audio-controls {
     display: flex;
     gap: 6px;
@@ -471,6 +511,8 @@
     <div class="error" id="tr-error" style="display:none;"></div>
   </div>
 </div>
+
+<div class="gloss-popover" id="gloss-popover" hidden></div>
 
 <script>
 const messagesEl = document.getElementById('messages');
@@ -676,6 +718,151 @@ function recordPractice() {
   updateStreak();
 }
 
+// Trykk paa et enkelt tsjetsjensk ord for aa se hva akkurat det ordet
+// betyr. En hel setning sier lite om hvilke ord som er hvilke, saa
+// ordene gjores klikkbare og slaas opp ett og ett mot /gloss. Svaret
+// huskes i minnet, saa det samme ordet bare koster ett oppslag.
+const glossPopover = document.getElementById('gloss-popover');
+const glossCache = new Map();
+let glossRequestId = 0;
+let glossActiveWord = null;
+
+// \p{L} daekker bade kyrillisk og palochka (Ӏ), \p{M} ev. diakritiske
+// tegn, og apostrof/bindestrek er med fordi de staar inne i ord.
+const WORD_PATTERN_SOURCE = "[\\p{L}\\p{M}\\p{N}'’-]+";
+
+function appendGlossableText(el, text) {
+  const pattern = new RegExp(WORD_PATTERN_SOURCE, 'gu');
+  let lastIndex = 0;
+  let match;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      el.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+    }
+
+    const word = document.createElement('span');
+    word.className = 'gloss-word';
+    word.textContent = match[0];
+    word.addEventListener('click', (e) => {
+      e.stopPropagation(); // ellers spilles hele boblen av samtidig
+      showGloss(word);
+    });
+    el.appendChild(word);
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    el.appendChild(document.createTextNode(text.slice(lastIndex)));
+  }
+}
+
+function hideGloss() {
+  glossRequestId++; // et svar som er underveis skal ikke apne boksen igjen
+  glossPopover.hidden = true;
+  if (glossActiveWord) {
+    glossActiveWord.classList.remove('gloss-active');
+    glossActiveWord = null;
+  }
+}
+
+function positionGlossPopover(wordEl) {
+  const word = wordEl.getBoundingClientRect();
+  const box = glossPopover.getBoundingClientRect();
+  const margin = 8;
+
+  let left = word.left + word.width / 2 - box.width / 2;
+  left = Math.max(margin, Math.min(left, window.innerWidth - box.width - margin));
+
+  let top = word.bottom + 6;
+  if (top + box.height > window.innerHeight - margin) {
+    top = word.top - box.height - 6; // ikke plass under ordet -- legg den over
+  }
+
+  glossPopover.style.left = left + 'px';
+  glossPopover.style.top = Math.max(margin, top) + 'px';
+}
+
+function renderGloss(wordEl, body, failed) {
+  glossPopover.textContent = '';
+
+  const headword = document.createElement('p');
+  headword.className = 'gloss-headword';
+  headword.textContent = wordEl.textContent;
+
+  const result = document.createElement('p');
+  result.className = 'gloss-body' + (failed ? ' gloss-failed' : '');
+  result.textContent = body;
+
+  glossPopover.appendChild(headword);
+  glossPopover.appendChild(result);
+
+  if (!failed) {
+    const note = document.createElement('p');
+    note.className = 'gloss-note';
+    note.textContent = GLOSS_NOTES[chatLang];
+    glossPopover.appendChild(note);
+  }
+
+  glossPopover.hidden = false;
+  positionGlossPopover(wordEl);
+}
+
+async function showGloss(wordEl) {
+  const word = wordEl.textContent;
+  hideGloss();
+  glossActiveWord = wordEl;
+  wordEl.classList.add('gloss-active');
+
+  const requestId = glossRequestId;
+  const cacheKey = chatLang + '|' + word.toLowerCase();
+  const cached = glossCache.get(cacheKey);
+
+  if (cached !== undefined) {
+    renderGloss(wordEl, cached, false);
+    return;
+  }
+
+  renderGloss(wordEl, GLOSS_LOADING[chatLang], false);
+
+  try {
+    const response = await fetch('/gloss', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ word, lang: chatLang })
+    });
+
+    const result = await response.json();
+
+    if (requestId !== glossRequestId) return; // et annet ord er valgt i mellomtiden
+
+    if (!response.ok) {
+      renderGloss(wordEl, result.error || GLOSS_FAILED[chatLang], true);
+      return;
+    }
+
+    glossCache.set(cacheKey, result.gloss);
+    renderGloss(wordEl, result.gloss, false);
+  } catch (e) {
+    if (requestId !== glossRequestId) return;
+    renderGloss(wordEl, GLOSS_FAILED[chatLang] + ' (' + e.message + ')', true);
+  }
+}
+
+document.addEventListener('click', (e) => {
+  if (!glossPopover.hidden && !glossPopover.contains(e.target)) hideGloss();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') hideGloss();
+});
+
+// true = ogsaa scroll inne i meldingslisten og oversetter-panelet, ikke
+// bare paa selve siden -- boksen ligger fast og ville ellers blitt
+// staaende igjen der ordet var.
+document.addEventListener('scroll', hideGloss, true);
+window.addEventListener('resize', hideGloss);
+
 // Ferdig generert lyd holdes i minnet, saa "spill av igjen" og
 // sakte-avspilling ikke koster en ny runde til TTS-modellen. Nokkelen er
 // selve teksten, saa den samme frasen deler lyd mellom chatten og
@@ -797,6 +984,18 @@ const STREAK_TITLES = {
 
 const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear conversation' };
 
+const GLOSS_LOADING = { no: 'Slår opp...', en: 'Looking up...' };
+
+const GLOSS_FAILED = {
+  no: 'Fikk ikke slått opp ordet.',
+  en: 'Could not look up the word.'
+};
+
+const GLOSS_NOTES = {
+  no: 'omtrentlig, ord for ord',
+  en: 'approximate, word for word'
+};
+
 const REPEAT_TITLES = { no: 'Spill av igjen', en: 'Play again' };
 
 const SLOW_TITLES = {
@@ -855,6 +1054,7 @@ clearBtn.addEventListener('click', () => {
   chatEpoch++;
   history = [];
   transcript = [];
+  hideGloss(); // ordet den pekte paa forsvinner sammen med boblene
   messagesEl.innerHTML = '';
   clearError();
   saveChat();
@@ -886,7 +1086,7 @@ function addAssistantBubble(cheText, noText) {
 
   const che = document.createElement('p');
   che.className = 'che-text';
-  che.textContent = cheText;
+  appendGlossableText(che, cheText);
 
   const no = document.createElement('p');
   no.className = 'no-text';
@@ -1420,7 +1620,9 @@ async function doTranslate() {
 
     trStatus.textContent = '';
     trOutput.classList.remove('tr-pending');
-    trOutput.textContent = result.translated;
+    hideGloss(); // ordene den pekte paa byttes ut na
+    trOutput.textContent = '';
+    appendGlossableText(trOutput, result.translated);
     trLastText = result.translated;
     trAudioControls.hidden = false;
     speakTranslation(trLastText, false, requestId);
@@ -1442,6 +1644,7 @@ trInput.addEventListener('input', () => {
     stopAudio();
     trStatus.textContent = '';
     trOutput.classList.remove('tr-pending');
+    hideGloss();
     trOutput.textContent = 'Oversettelse vises her...';
     trLastText = '';
     trAudioControls.hidden = true;
