@@ -293,6 +293,30 @@
     opacity: 0.6;
     cursor: wait;
   }
+  .audio-controls {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .audio-btn {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text-muted);
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  .audio-btn:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .audio-btn.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--primary-dark);
+  }
   .mic-btn {
     border: none;
     border-radius: 10px;
@@ -443,6 +467,7 @@
     <textarea id="tr-input" placeholder="Skriv noe på norsk eller tsjetsjensk..." rows="1"></textarea>
     <div class="tr-status" id="tr-status"></div>
     <div class="tr-output" id="tr-output" title="Klikk for å høre igjen">Oversettelse vises her...</div>
+    <div id="tr-audio-controls" hidden></div>
     <div class="error" id="tr-error" style="display:none;"></div>
   </div>
 </div>
@@ -651,6 +676,92 @@ function recordPractice() {
   updateStreak();
 }
 
+// Ferdig generert lyd holdes i minnet, saa "spill av igjen" og
+// sakte-avspilling ikke koster en ny runde til TTS-modellen. Nokkelen er
+// selve teksten, saa den samme frasen deler lyd mellom chatten og
+// oversetter-panelet.
+const audioCache = new Map();
+const MAX_CACHED_AUDIO = 20;
+
+function cacheAudio(text, blob) {
+  const url = URL.createObjectURL(blob);
+  audioCache.set(text, url);
+
+  while (audioCache.size > MAX_CACHED_AUDIO) {
+    const oldestText = audioCache.keys().next().value;
+    const oldestUrl = audioCache.get(oldestText);
+    audioCache.delete(oldestText);
+    // Den som ligger i et lyd-element akkurat na skal fortsatt kunne
+    // spilles av, saa den slippes ikke fri enda.
+    if (chatAudio.src !== oldestUrl && trAudio.src !== oldestUrl) {
+      URL.revokeObjectURL(oldestUrl);
+    }
+  }
+  return url;
+}
+
+const PLAYBACK_STORAGE_KEY = 'nohchiyn.playback';
+const SLOW_PLAYBACK_RATE = 0.7;
+let playbackRate = 1;
+
+function loadPlaybackRate() {
+  const saved = readStored(PLAYBACK_STORAGE_KEY);
+  playbackRate = saved && saved.slow ? SLOW_PLAYBACK_RATE : 1;
+  refreshAudioControls();
+}
+
+function setSlowPlayback(slow) {
+  playbackRate = slow ? SLOW_PLAYBACK_RATE : 1;
+  writeStored(PLAYBACK_STORAGE_KEY, { slow: slow });
+  refreshAudioControls();
+}
+
+function applyAudioLabels(row) {
+  const slow = playbackRate !== 1;
+  row.querySelector('.repeat-btn').title = REPEAT_TITLES[chatLang];
+
+  const slowBtn = row.querySelector('.slow-btn');
+  slowBtn.title = SLOW_TITLES[chatLang];
+  slowBtn.classList.toggle('active', slow);
+  slowBtn.setAttribute('aria-pressed', slow ? 'true' : 'false');
+}
+
+function refreshAudioControls() {
+  document.querySelectorAll('.audio-controls').forEach(applyAudioLabels);
+}
+
+// Knapperaden under hver tsjetsjenske tekst: spill av igjen, og skru
+// sakte avspilling av/paa. Sakte-valget er felles for hele appen (og
+// huskes), saa alle radene viser samme tilstand.
+function createAudioControls(play) {
+  const row = document.createElement('div');
+  row.className = 'audio-controls';
+
+  const repeatBtn = document.createElement('button');
+  repeatBtn.type = 'button';
+  repeatBtn.className = 'audio-btn repeat-btn';
+  repeatBtn.textContent = '↻';
+  repeatBtn.addEventListener('click', (e) => {
+    e.stopPropagation(); // boblen har sin egen klikk-for-aa-hore
+    play();
+  });
+
+  const slowBtn = document.createElement('button');
+  slowBtn.type = 'button';
+  slowBtn.className = 'audio-btn slow-btn';
+  slowBtn.textContent = '🐢';
+  slowBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setSlowPlayback(playbackRate === 1);
+    play();
+  });
+
+  row.appendChild(repeatBtn);
+  row.appendChild(slowBtn);
+  applyAudioLabels(row);
+  return row;
+}
+
 // Flagg-emoji rendres som bokstavkoder istedenfor ekte flagg i Chrome pa
 // Windows, saa vi tegner flaggene som SVG istedenfor aa stole paa emoji.
 const LANG_FLAGS = {
@@ -686,6 +797,13 @@ const STREAK_TITLES = {
 
 const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear conversation' };
 
+const REPEAT_TITLES = { no: 'Spill av igjen', en: 'Play again' };
+
+const SLOW_TITLES = {
+  no: 'Spill av sakte (0,7×) for å øve på uttalen',
+  en: 'Play slowly (0.7×) to practise pronunciation'
+};
+
 const CLEAR_CONFIRMS = {
   no: 'Slette den lagrede samtalen?',
   en: 'Delete the saved conversation?'
@@ -716,9 +834,11 @@ function setChatLang(lang) {
   clearBtn.title = CLEAR_TITLES[lang];
   updatePlaceholder();
   updateStreak();
+  refreshAudioControls();
 }
 
 setChatLang('no');
+loadPlaybackRate();
 restoreChat();
 
 modeAssistantBtn.addEventListener('click', () => { setChatMode('assistant'); saveChat(); });
@@ -774,6 +894,7 @@ function addAssistantBubble(cheText, noText) {
 
   div.appendChild(che);
   div.appendChild(no);
+  div.appendChild(createAudioControls(() => speak(cheText, div)));
   div.addEventListener('click', () => speak(cheText, div));
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -785,6 +906,15 @@ async function speak(text, el) {
   el.classList.add('tts-loading');
 
   try {
+    const cached = audioCache.get(text);
+    if (cached) {
+      chatAudio.pause();
+      if (chatAudio.src !== cached) chatAudio.src = cached;
+      chatAudio.currentTime = 0;
+      await playChatAudio();
+      return;
+    }
+
     const response = await fetch('/synthesize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -799,17 +929,24 @@ async function speak(text, el) {
 
     const blob = await response.blob();
     chatAudio.pause();
-    chatAudio.src = URL.createObjectURL(blob);
+    chatAudio.src = cacheAudio(text, blob);
 
-    await new Promise((resolve) => {
-      chatAudio.addEventListener('ended', resolve, { once: true });
-      chatAudio.play().catch(resolve);
-    });
+    await playChatAudio();
   } catch (e) {
     showError('Nettverksfeil: ' + e.message);
   } finally {
     el.classList.remove('tts-loading');
   }
+}
+
+function playChatAudio() {
+  // playbackRate settes rett for hver avspilling: den nullstilles til 1
+  // naar src byttes i enkelte nettlesere.
+  chatAudio.playbackRate = playbackRate;
+  return new Promise((resolve) => {
+    chatAudio.addEventListener('ended', resolve, { once: true });
+    chatAudio.play().catch(resolve);
+  });
 }
 
 function showError(msg) {
@@ -1168,6 +1305,7 @@ const trInput = document.getElementById('tr-input');
 const trOutput = document.getElementById('tr-output');
 const trStatus = document.getElementById('tr-status');
 const trError = document.getElementById('tr-error');
+const trAudioControls = document.getElementById('tr-audio-controls');
 let trLastText = '';
 let trDebounceTimer = null;
 let trAudio = new Audio();
@@ -1187,12 +1325,32 @@ function stopAudio() {
   }
 }
 
+function playTrAudio() {
+  // Se kommentaren i playChatAudio -- raten settes rett for avspilling.
+  trAudio.currentTime = 0;
+  trAudio.playbackRate = playbackRate;
+  trAudio.play().catch(() => {});
+}
+
 async function speakTranslation(text, useCache, requestId = trRequestId) {
   if (!text) return;
 
+  const cached = audioCache.get(text);
+  if (cached) {
+    if (trAudio.src !== cached) {
+      stopAudio();
+      trAudio.src = cached;
+    }
+    playTrAudio();
+    return;
+  }
+
   if (useCache) {
-    trAudio.currentTime = 0;
-    trAudio.play().catch(() => {});
+    // Ingen lyd i minne-lageret for denne teksten -- men er den bare
+    // kastet ut for aa gi plass, ligger den fortsatt i selve
+    // lyd-elementet (den frigis ikke mens den er i bruk). Er det ingen
+    // ting der heller, er det ikke noe aa spille av enda.
+    if (trAudio.src) playTrAudio();
     return;
   }
 
@@ -1219,8 +1377,8 @@ async function speakTranslation(text, useCache, requestId = trRequestId) {
     if (requestId !== trRequestId) return;
 
     stopAudio();
-    trAudio.src = URL.createObjectURL(blob);
-    trAudio.play().catch(() => {});
+    trAudio.src = cacheAudio(text, blob);
+    playTrAudio();
   } catch (e) {
     if (requestId !== trRequestId) return;
     trError.textContent = 'Nettverksfeil: ' + e.message;
@@ -1264,6 +1422,7 @@ async function doTranslate() {
     trOutput.classList.remove('tr-pending');
     trOutput.textContent = result.translated;
     trLastText = result.translated;
+    trAudioControls.hidden = false;
     speakTranslation(trLastText, false, requestId);
   } catch (e) {
     if (requestId !== trRequestId) return;
@@ -1285,6 +1444,7 @@ trInput.addEventListener('input', () => {
     trOutput.classList.remove('tr-pending');
     trOutput.textContent = 'Oversettelse vises her...';
     trLastText = '';
+    trAudioControls.hidden = true;
     return;
   }
 
@@ -1296,6 +1456,8 @@ trInput.addEventListener('input', () => {
 trOutput.addEventListener('click', () => {
   speakTranslation(trLastText, true);
 });
+
+trAudioControls.appendChild(createAudioControls(() => speakTranslation(trLastText, true)));
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

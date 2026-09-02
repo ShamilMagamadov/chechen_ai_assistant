@@ -151,6 +151,21 @@ Valgfritt: overstyr hvilken Whisper-modellstorrelse som brukes
     Windows (PowerShell): $env:WHISPER_MODEL="medium"
 
 
+Ov paa uttalen: hor det om igjen, og saktere
+=============================================
+
+Under hver tsjetsjensk tekst -- bade i chatten og i oversetter-panelet
+-- ligger to knapper: en pil som spiller av lyden om igjen, og en
+skilpadde som spiller den av sakte (0,7x) saa du faar med deg de
+enkelte lydene.
+
+Sakte-valget gjelder hele appen og huskes til neste gang, saa ogsaa nye
+svar leses opp i den farten du har valgt. Begge knappene bruker lyden
+som allerede er generert -- ingen ny runde til TTS-modellen -- saa de
+svarer med en gang. Du kan fortsatt klikke selve boblen (eller
+oversettelsen) for aa hore den om igjen som for.
+
+
 Samtalen huskes, og du far en ovingsrekke
 ==========================================
 
