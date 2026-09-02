@@ -56,6 +56,49 @@ og mistral haandterer norsk grei nok for en test; storre modeller
 (hvis du har nok RAM/VRAM) gir vanligvis bedre norsk.
 
 
+Ordliste -- rett opp vanlige feiloversettelser
+===============================================
+
+Tsjetsjensk er et lavressurssprak for maskinoversettelse, saa Google sin
+motor bommer oftere paa vanlige ord og faste uttrykk enn den gjor for
+storre sprak. Derfor har appen en liten, handplukket ordliste i
+glossary.json som sjekkes FOR Google spors: staar teksten der, brukes
+den verifiserte oversettelsen direkte (og nettverkskallet droppes).
+Alt annet oversettes akkurat som for.
+
+Ordlisten gjelder baade Oversetter-panelet og de tsjetsjenske svarene i
+chat-assistenten.
+
+Slik legger du til eller retter en oppforing -- det krever ingen
+kodeendring, bare en endring i glossary.json:
+
+    {
+      "no": {
+        "takk": "<verifisert tsjetsjensk oversettelse>",
+        ...
+      },
+      "en": {
+        "thank you": "<verifisert tsjetsjensk oversettelse>",
+        ...
+      }
+    }
+
+  - Toppnivaa-noklene er kildespraket ("no" for norsk, "en" for
+    engelsk), akkurat som sprakbryteren i headeren.
+  - Nokkelen er kildeteksten, verdien er den tsjetsjenske
+    oversettelsen.
+  - Oppslaget er eksakt, men taaler store/smaa bokstaver og ekstra
+    mellomrom -- "  Takk  " treffer oppforingen "takk". Delvise treff
+    inne i en lengre setning gjor det ikke.
+  - Skriv noklene med liten forbokstav, saa er filen lett aa lese.
+  - Endringer leses inn naar appen starter, saa start den paa nytt
+    etterpaa.
+
+Er du tsjetsjensktalende og ser en feil i en oppforing: rett den i
+glossary.json og send en pull request -- det er en ren datafil, saa det
+trengs ingen kjennskap til koden.
+
+
 Snakk med assistenten (mikrofon)
 =================================
 

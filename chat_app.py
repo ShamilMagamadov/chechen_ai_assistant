@@ -69,6 +69,8 @@ except ImportError:
     print("  pip install -r requirements.txt")
     sys.exit(1)
 
+import glossary
+
 MODEL_ID = "facebook/mms-tts-che"
 OLLAMA_URL = "http://localhost:11434/api/chat"
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1")
@@ -128,7 +130,15 @@ print("Alt er klart.")
 def translate(text: str, target: str, source: str = "auto", retries: int = 3):
     """Oversetter tekst med Google sitt gratis oversettelses-endepunkt
     (samme underliggende motor som Watu bruker). Returnerer
-    (oversatt_tekst, oppdaget_kildesprak)."""
+    (oversatt_tekst, oppdaget_kildesprak).
+
+    Den lokale ordlisten (glossary.json) sjekkes forst: staar teksten der,
+    brukes den verifiserte tsjetsjenske oversettelsen istedenfor Google
+    sin, og nettverkskallet droppes helt."""
+    glossary_hit = glossary.lookup(text, target, source)
+    if glossary_hit is not None:
+        return glossary_hit, (None if source == "auto" else source)
+
     cache_key = (text, target, source)
     if cache_key in _translate_cache:
         return _translate_cache[cache_key]
