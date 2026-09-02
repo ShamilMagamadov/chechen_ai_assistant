@@ -353,6 +353,33 @@ def translate_route():
     return jsonify({"translated": translated, "detected_lang": detected_lang})
 
 
+@app.route("/gloss", methods=["POST"])
+def gloss_route():
+    """Slaar opp ett enkelt tsjetsjensk ord for seg selv, saa brukeren kan
+    trykke paa et ord i et svar og se hva akkurat det betyr.
+
+    Kildespraket oppgis eksplisitt her, i motsetning til i /translate:
+    spraakgjenkjenning paa ett enkelt ord bommer lett, og vi vet at ordet
+    kommer fra tsjetsjensk tekst appen selv har vist. Oppslagene havner i
+    den samme cachen som resten av oversettelsene, saa det samme ordet
+    koster bare en tur til Google."""
+    data = request.get_json(silent=True) or {}
+    word = (data.get("word") or "").strip()
+    lang = data.get("lang", "no")
+    if lang not in SUPPORTED_LANGS:
+        lang = "no"
+
+    if not word:
+        return jsonify({"error": "Ingen tekst oppgitt."}), 400
+
+    try:
+        translated, _ = translate(word, target=lang, source="ce")
+    except Exception as e:
+        return jsonify({"error": f"Feil ved oppslag: {e}"}), 500
+
+    return jsonify({"gloss": translated})
+
+
 @app.route("/synthesize", methods=["POST"])
 def synthesize():
     data = request.get_json(silent=True) or {}
