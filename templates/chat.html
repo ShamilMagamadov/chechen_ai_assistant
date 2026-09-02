@@ -174,6 +174,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .brand-sub {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
   .subtitle {
     margin: 1px 0 0;
     font-size: 11px;
@@ -181,6 +187,13 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .streak {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
   }
   .header-controls {
     display: flex;
@@ -206,6 +219,23 @@
   }
   .lang-flag-btn:hover {
     background: rgba(255, 255, 255, 0.2);
+  }
+  .icon-btn {
+    border: none;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    color: #e8dfc8;
+    font-size: 16px;
+    line-height: 1;
+    padding: 7px 10px;
+    cursor: pointer;
+  }
+  .icon-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
   }
   .mode-btn {
     border: none;
@@ -367,7 +397,8 @@
       padding: 8px 6px;
       white-space: nowrap;
     }
-    .lang-flag-btn {
+    .lang-flag-btn,
+    .icon-btn {
       flex: 0 0 auto;
     }
     .input-row {
@@ -400,7 +431,10 @@
         </svg>
         <div class="brand-text">
           <h1>Noxchi AI</h1>
-          <p class="subtitle" id="subtitle-text">Lær tsjetsjensk ved å snakke</p>
+          <div class="brand-sub">
+            <p class="subtitle" id="subtitle-text">Lær tsjetsjensk ved å snakke</p>
+            <span class="streak" id="streak-badge" hidden></span>
+          </div>
         </div>
       </div>
       <div class="header-controls">
@@ -409,6 +443,7 @@
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
         </div>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
+        <button class="icon-btn" id="clear-chat-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
     </header>
     <div id="messages"></div>
@@ -437,7 +472,9 @@ const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
+const clearChatBtn = document.getElementById('clear-chat-btn');
 const subtitleEl = document.getElementById('subtitle-text');
+const streakBadge = document.getElementById('streak-badge');
 const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
 
@@ -473,6 +510,56 @@ let history = [];
 let chatMode = 'assistant';
 let chatLang = 'no';
 
+// Samtalen laa tidligere bare i minnet, saa en reload -- eller at mobilen
+// kaster ut fanen i bakgrunnen, som skjer ofte naar appen er installert
+// som PWA -- tomte hele samtalen uten vei tilbake. Vi lagrer den derfor i
+// localStorage: "history" er konteksten LLM-en far, "transcript" er det
+// som faktisk staar paa skjermen (inkludert den tsjetsjenske teksten, som
+// ikke ligger i history).
+const CHAT_STORAGE_KEY = 'noxchi.chat.v1';
+const PRACTICE_STORAGE_KEY = 'noxchi.practice.v1';
+// Tak mot at localStorage-kvoten sprenges i en veldig lang samtale --
+// eldre meldinger faller ut av det lagrede (ikke det viste) bildet.
+const MAX_STORED_ENTRIES = 100;
+const MAX_STORED_PRACTICE_DAYS = 400;
+
+let transcript = [];
+
+function readStored(key, fallback) {
+  // localStorage kaster i Safari sitt private modus og hvis kvoten er
+  // full -- lagring er en bonus, appen skal fungere uten den.
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    /* ignorert med vilje -- se readStored */
+  }
+}
+
+function removeStored(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (e) {
+    /* ignorert med vilje -- se readStored */
+  }
+}
+
+function saveChat() {
+  writeStored(CHAT_STORAGE_KEY, {
+    mode: chatMode,
+    history: history.slice(-MAX_STORED_ENTRIES),
+    transcript: transcript.slice(-MAX_STORED_ENTRIES)
+  });
+}
+
 // Flagg-emoji rendres som bokstavkoder istedenfor ekte flagg i Chrome pa
 // Windows, saa vi tegner flaggene som SVG istedenfor aa stole paa emoji.
 const LANG_FLAGS = {
@@ -497,6 +584,23 @@ const SUBTITLES = {
   en: 'Learn Chechen by speaking'
 };
 
+const STREAK_LABELS = {
+  no: (days) => days === 1 ? '1 dag' : days + ' dager',
+  en: (days) => days === 1 ? '1 day' : days + ' days'
+};
+
+const STREAK_TITLES = {
+  no: (last) => 'Øvd flere dager på rad. Sist øvd: ' + last,
+  en: (last) => 'Practised several days in a row. Last practised: ' + last
+};
+
+const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear the conversation' };
+
+const CLEAR_CONFIRMS = {
+  no: 'Slette den lagrede samtalen? Øvingsrekken din beholdes.',
+  en: 'Delete the saved conversation? Your practice streak is kept.'
+};
+
 function updatePlaceholder() {
   inputEl.placeholder = PLACEHOLDERS[chatMode][chatLang];
 }
@@ -512,6 +616,7 @@ function setChatMode(mode) {
   translatePanel.classList.toggle('mobile-hidden', mode === 'assistant');
   wrapEl.classList.toggle('mobile-full', mode === 'assistant');
   updatePlaceholder();
+  saveChat();
 }
 
 function setChatLang(lang) {
@@ -519,14 +624,118 @@ function setChatLang(lang) {
   langToggleBtn.innerHTML = LANG_FLAGS[lang];
   langToggleBtn.title = LANG_TITLES[lang];
   subtitleEl.textContent = SUBTITLES[lang];
+  clearChatBtn.title = CLEAR_TITLES[lang];
   updatePlaceholder();
+  updateStreakBadge();
 }
 
-setChatLang('no');
+// Ovingsrekken er bare en liste med datoene du har sendt minst en melding
+// paa. Lokale datoer (ikke UTC), saa en okt kl. 23 og en kl. 01 teller som
+// to dager for brukeren uansett tidssone.
+function dateKey(date) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+function readPracticeDays() {
+  const days = readStored(PRACTICE_STORAGE_KEY, []);
+  return Array.isArray(days) ? days : [];
+}
+
+function currentStreak(days) {
+  const practised = new Set(days);
+  const cursor = new Date();
+
+  // Har du ikke ovd i dag enda, teller gaarsdagen fortsatt -- rekken
+  // brytes forst naar et helt dogn har gaatt uten oving.
+  if (!practised.has(dateKey(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+    if (!practised.has(dateKey(cursor))) return 0;
+  }
+
+  let streak = 0;
+  while (practised.has(dateKey(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
+}
+
+function updateStreakBadge() {
+  const days = readPracticeDays();
+  const streak = currentStreak(days);
+
+  streakBadge.hidden = streak === 0;
+  if (streak === 0) return;
+
+  streakBadge.textContent = '🔥 ' + STREAK_LABELS[chatLang](streak);
+  streakBadge.title = STREAK_TITLES[chatLang](days[days.length - 1]);
+}
+
+function recordPractice() {
+  const days = readPracticeDays();
+  const today = dateKey(new Date());
+
+  if (days[days.length - 1] !== today) {
+    days.push(today);
+    writeStored(PRACTICE_STORAGE_KEY, days.slice(-MAX_STORED_PRACTICE_DAYS));
+  }
+  updateStreakBadge();
+}
+
+function updateClearButton() {
+  clearChatBtn.disabled = transcript.length === 0;
+}
+
+function clearConversation() {
+  if (!confirm(CLEAR_CONFIRMS[chatLang])) return;
+
+  history = [];
+  transcript = [];
+  messagesEl.innerHTML = '';
+  clearError();
+  removeStored(CHAT_STORAGE_KEY);
+  updateClearButton();
+}
+
+// localStorage kan inneholde hva som helst (et eldre format, eller noe
+// noen har redigert for hand), saa vi tegner bare oppforinger som faktisk
+// har feltene vi forventer -- resten forkastes stille.
+function isValidTranscriptEntry(entry) {
+  if (!entry) return false;
+  if (entry.role === 'assistant') {
+    return typeof entry.che === 'string' && typeof entry.no === 'string';
+  }
+  return entry.role === 'user' && typeof entry.text === 'string';
+}
+
+function isValidHistoryEntry(entry) {
+  return !!entry && typeof entry.role === 'string' && typeof entry.content === 'string';
+}
+
+function restoreChat() {
+  const saved = readStored(CHAT_STORAGE_KEY, null);
+  if (!saved || !Array.isArray(saved.transcript)) return;
+
+  history = Array.isArray(saved.history) ? saved.history.filter(isValidHistoryEntry) : [];
+  transcript = saved.transcript.filter(isValidTranscriptEntry);
+
+  for (const entry of transcript) {
+    if (entry.role === 'assistant') {
+      addAssistantBubble(entry.che, entry.no);
+    } else {
+      const bubble = addBubble('user', entry.text);
+      if (entry.note) addInterpretedNote(bubble, entry.note);
+    }
+  }
+
+  if (saved.mode === 'translate') setChatMode('translate');
+}
 
 modeAssistantBtn.addEventListener('click', () => setChatMode('assistant'));
 modeTranslateBtn.addEventListener('click', () => setChatMode('translate'));
 langToggleBtn.addEventListener('click', () => setChatLang(chatLang === 'no' ? 'en' : 'no'));
+clearChatBtn.addEventListener('click', clearConversation);
 
 function addBubble(role, content) {
   const div = document.createElement('div');
@@ -535,6 +744,15 @@ function addBubble(role, content) {
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
   return div;
+}
+
+function addInterpretedNote(bubble, text) {
+  const note = document.createElement('p');
+  note.className = 'no-text';
+  note.style.marginTop = '6px';
+  note.style.opacity = '0.8';
+  note.textContent = text;
+  bubble.appendChild(note);
 }
 
 function addAssistantBubble(cheText, noText) {
@@ -599,7 +817,7 @@ function clearError() {
   errorBox.style.display = 'none';
 }
 
-async function sendToAssistant(text, userBubble) {
+async function sendToAssistant(text, userBubble, userEntry) {
   try {
     const response = await fetch('/chat', {
       method: 'POST',
@@ -615,19 +833,17 @@ async function sendToAssistant(text, userBubble) {
     }
 
     if (result.detected_lang && result.detected_lang !== chatLang) {
-      const note = document.createElement('p');
-      note.className = 'no-text';
-      note.style.marginTop = '6px';
-      note.style.opacity = '0.8';
       const label = chatLang === 'en' ? 'interpreted as English' : 'tolket som norsk';
-      note.textContent = '→ ' + label + ': ' + result.user_no;
-      userBubble.appendChild(note);
+      userEntry.note = '→ ' + label + ': ' + result.user_no;
+      addInterpretedNote(userBubble, userEntry.note);
     }
 
     history.push({ role: 'user', content: result.user_no });
     history.push({ role: 'assistant', content: result.reply_no });
 
     const { bubble } = addAssistantBubble(result.reply_che, result.reply_no);
+    transcript.push({ role: 'assistant', che: result.reply_che, no: result.reply_no });
+    saveChat();
     speak(result.reply_che, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
@@ -652,6 +868,9 @@ async function sendToTranslateMode(text) {
     }
 
     const { bubble } = addAssistantBubble(result.translated, text);
+    transcript.push({ role: 'assistant', che: result.translated, no: text });
+    saveChat();
+
     speak(result.translated, bubble).then(() => {
       if (voiceModeActive) resumeVoiceModeIfActive();
     });
@@ -666,13 +885,19 @@ async function sendMessage() {
 
   clearError();
   const userBubble = addBubble('user', text);
+  const userEntry = { role: 'user', text };
+  transcript.push(userEntry);
   inputEl.value = '';
   sendBtn.disabled = true;
+
+  recordPractice();
+  updateClearButton();
+  saveChat();
 
   if (chatMode === 'translate') {
     await sendToTranslateMode(text);
   } else {
-    await sendToAssistant(text, userBubble);
+    await sendToAssistant(text, userBubble, userEntry);
   }
 
   sendBtn.disabled = false;
@@ -1063,6 +1288,13 @@ trInput.addEventListener('input', () => {
 trOutput.addEventListener('click', () => {
   speakTranslation(trLastText, true);
 });
+
+// Kjores til slutt, naar alle elementene og hjelpefunksjonene over finnes:
+// setChatLang tegner headeren (inkludert ovingsrekken), restoreChat henter
+// opp forrige samtale og hvilken modus den stod i.
+setChatLang('no');
+restoreChat();
+updateClearButton();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

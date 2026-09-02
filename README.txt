@@ -151,6 +151,23 @@ Valgfritt: overstyr hvilken Whisper-modellstorrelse som brukes
     Windows (PowerShell): $env:WHISPER_MODEL="medium"
 
 
+Samtalen huskes, og en ovingsrekke
+===================================
+
+Samtalen lagres i nettleseren din (localStorage), saa den er der
+fortsatt om du laster siden paa nytt eller lukker og aapner appen fra
+hjem-skjermen -- det gjelder ogsaa hvilken modus (Assistent eller
+Oversetter) du stod i. Ingenting sendes noe sted; det ligger bare
+lokalt i nettleseren paa den enheten du bruker.
+
+I headeren vises en ovingsrekke ("3 dager") -- antall dager paa rad du
+har sendt minst en melding. Sender du ingenting en hel dag, nullstilles
+den. Hold musepekeren over den for aa se naar du ovde sist.
+
+Soppelboette-knappen i headeren tommer den lagrede samtalen naar du vil
+begynne paa nytt. Ovingsrekken beholdes.
+
+
 Test paa mobil (iPhone/Android)
 ================================
 
