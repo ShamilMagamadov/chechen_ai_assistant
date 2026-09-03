@@ -394,6 +394,29 @@
   .practice[hidden] {
     display: none;
   }
+  .practice-topic-row {
+    width: 100%;
+    max-width: 420px;
+  }
+  .practice-topic-row[hidden] {
+    display: none;
+  }
+  .practice-topic-select {
+    width: 100%;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 10px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 12px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .practice-topic-select:hover {
+    border-color: var(--accent);
+  }
   .practice-card {
     width: 100%;
     max-width: 420px;
@@ -712,6 +735,9 @@
     </header>
     <div id="messages"></div>
     <div class="practice" id="practice-view" hidden>
+      <div class="practice-topic-row" id="practice-topic-row" hidden>
+        <select class="practice-topic-select" id="practice-topic-select"></select>
+      </div>
       <div class="practice-card" id="practice-card" hidden>
         <p class="practice-category" id="practice-category"></p>
         <p class="che-text practice-che" id="practice-che"></p>
@@ -1376,6 +1402,8 @@ const CLEAR_CONFIRMS = {
 // som resten av tilstanden i appen, siden det hverken finnes konto eller
 // database.
 const practiceView = document.getElementById('practice-view');
+const practiceTopicRow = document.getElementById('practice-topic-row');
+const practiceTopicSelect = document.getElementById('practice-topic-select');
 const practiceCard = document.getElementById('practice-card');
 const practiceCategory = document.getElementById('practice-category');
 const practiceChe = document.getElementById('practice-che');
@@ -1402,6 +1430,7 @@ const dictationNextBtn = document.getElementById('dictation-next-btn');
 const dictationStatus = document.getElementById('dictation-status');
 
 const SRS_STORAGE_KEY = 'nohchiyn.srs';
+const PRACTICE_TOPIC_STORAGE_KEY = 'nohchiyn.practice-topic';
 const GRADES = ['again', 'hard', 'good', 'easy'];
 const DEFAULT_EASE = 2.5;
 const MIN_EASE = 1.3;
@@ -1451,11 +1480,24 @@ const CATEGORY_LABELS = {
   numbers: { no: 'Tall', en: 'Numbers' }
 };
 
+const TOPIC_ALL_LABEL = { no: 'Alle emner', en: 'All topics' };
+
+function categoryLabel(category) {
+  const label = CATEGORY_LABELS[category];
+  if (label) return label[chatLang];
+  return category ? category.charAt(0).toUpperCase() + category.slice(1) : category;
+}
+
 let deckCards = [];
 let deckLoaded = false;
 let srsState = {};
 let practiceQueue = [];
 let practiceCurrent = null;
+// Emnevalg for Ordtrening (issue #25): hvilken kategori som skal drilles,
+// eller 'all' for hele kortstokken. Lagres i nettleseren som resten av
+// tilstanden -- filteret er rent klientside, siden /deck allerede sender
+// category per kort.
+let selectedTopic = 'all';
 
 function addDays(key, days) {
   // Regner i UTC av samme grunn som daysBetween: et dogn med
@@ -1534,19 +1576,77 @@ function scheduleCard(state, grade, todayKey) {
   };
 }
 
+function topicCards() {
+  if (selectedTopic === 'all') return deckCards;
+  return deckCards.filter((card) => card.category === selectedTopic);
+}
+
 function dueCards() {
   const today = dateKey(new Date());
   // Et kort uten plan er nytt, og skal opp med en gang.
-  return deckCards.filter((card) => {
+  return topicCards().filter((card) => {
     const state = srsState[card.id];
     return !state || state.due <= today;
   });
 }
 
+function loadSelectedTopic() {
+  const saved = readStored(PRACTICE_TOPIC_STORAGE_KEY);
+  return saved && typeof saved.topic === 'string' ? saved.topic : 'all';
+}
+
+function saveSelectedTopic() {
+  writeStored(PRACTICE_TOPIC_STORAGE_KEY, { topic: selectedTopic });
+}
+
+// Emnene bygges fra kortstokken selv (i den rekkefolgen de forste dukker
+// opp), saa listen alltid stemmer med det som faktisk finnes i deck.json
+// -- ingen hardkodet liste aa holde synkron.
+function availableTopics() {
+  const seen = [];
+  deckCards.forEach((card) => {
+    if (card.category && !seen.includes(card.category)) seen.push(card.category);
+  });
+  return seen;
+}
+
+function populateTopicPicker() {
+  practiceTopicRow.hidden = !deckCards.length;
+  if (!deckCards.length) return;
+
+  const topics = availableTopics();
+  // Ugyldig/utdatert valg (f.eks. en kategori som ikke lenger finnes i
+  // kortstokken) faller tilbake til "alle" istedenfor aa vise en tom okt.
+  if (selectedTopic !== 'all' && !topics.includes(selectedTopic)) selectedTopic = 'all';
+
+  practiceTopicSelect.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = TOPIC_ALL_LABEL[chatLang];
+  practiceTopicSelect.appendChild(allOption);
+
+  topics.forEach((topic) => {
+    const option = document.createElement('option');
+    option.value = topic;
+    option.textContent = categoryLabel(topic);
+    practiceTopicSelect.appendChild(option);
+  });
+
+  practiceTopicSelect.value = selectedTopic;
+}
+
+practiceTopicSelect.addEventListener('change', () => {
+  selectedTopic = practiceTopicSelect.value;
+  saveSelectedTopic();
+  updateDueChip();
+  startPracticeSession();
+});
+
 function nextDueDate() {
   const today = dateKey(new Date());
+  const topic = topicCards();
   return Object.keys(srsState)
-    .filter((id) => deckCards.some((card) => card.id === id) && srsState[id].due > today)
+    .filter((id) => topic.some((card) => card.id === id) && srsState[id].due > today)
     .map((id) => srsState[id].due)
     .sort()[0] || '';
 }
@@ -1648,6 +1748,7 @@ function applyPracticeLabels() {
   practiceGrades.querySelectorAll('.grade-btn').forEach((btn) => {
     btn.textContent = GRADE_LABELS[chatLang][btn.dataset.grade];
   });
+  if (deckLoaded) populateTopicPicker(); // emnenavn er sprakavhengige
   // Bare teksten byttes -- et kort som er avslort skal ikke skjule seg
   // igjen bare fordi man byttet sprak midt i.
   if (practiceCurrent) renderCardText(practiceCurrent);
@@ -1715,6 +1816,8 @@ async function loadDeck() {
 
   deckLoaded = true;
   srsState = loadSrsState();
+  selectedTopic = loadSelectedTopic();
+  populateTopicPicker();
   updateDueChip();
   if (chatMode === 'practice') startPracticeSession();
   if (chatMode === 'dictation') startDictationSession();
