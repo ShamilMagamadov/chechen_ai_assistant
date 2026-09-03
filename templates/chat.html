@@ -730,6 +730,9 @@
         </div>
         <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
+        <button class="clear-btn" id="export-btn" type="button" title="Eksporter fremgang">&#x1F4E4;</button>
+        <button class="clear-btn" id="import-btn" type="button" title="Importer fremgang">&#x1F4E5;</button>
+        <input type="file" id="import-file-input" accept="application/json,.json" hidden>
         <button class="clear-btn" id="clear-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
     </header>
@@ -797,6 +800,9 @@ const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
 const streakChip = document.getElementById('streak-chip');
 const clearBtn = document.getElementById('clear-btn');
+const exportBtn = document.getElementById('export-btn');
+const importBtn = document.getElementById('import-btn');
+const importFileInput = document.getElementById('import-file-input');
 
 // iOS/Safari tillater bare audio.play() naar det kan spores tilbake til
 // en ekte brukerhandling (tap/klikk) -- en avspilling utlost av en
@@ -1371,6 +1377,8 @@ const STREAK_TITLES = {
 };
 
 const CLEAR_TITLES = { no: 'Tøm samtalen', en: 'Clear conversation' };
+const EXPORT_TITLES = { no: 'Eksporter fremgang', en: 'Export progress' };
+const IMPORT_TITLES = { no: 'Importer fremgang', en: 'Import progress' };
 
 const GLOSS_LOADING = { no: 'Slår opp...', en: 'Looking up...' };
 
@@ -1394,6 +1402,24 @@ const SLOW_TITLES = {
 const CLEAR_CONFIRMS = {
   no: 'Slette den lagrede samtalen?',
   en: 'Delete the saved conversation?'
+};
+
+// Eksport/import av fremgang (issue #23): siden appen verken har konto
+// eller server-database, er localStorage det eneste stedet samtale,
+// streak og SRS-planen bor -- og en tomt nettleser-cache eller ny enhet
+// ville ellers slette alt uten noen vei tilbake. Rent klientside: ingen
+// server involvert i det hele tatt.
+const IMPORT_CONFIRMS = {
+  no: 'Dette overskriver all lagret fremgang (samtale, streak, ordtrening) med filen du valgte. Fortsette?',
+  en: 'This will overwrite all saved progress (conversation, streak, word training) with the file you picked. Continue?'
+};
+const IMPORT_ERRORS = {
+  no: 'Fant ikke gjenkjennelig fremgangsdata i filen.',
+  en: 'Could not find recognizable progress data in that file.'
+};
+const IMPORT_DONE = {
+  no: 'Fremgang importert.',
+  en: 'Progress imported.'
 };
 
 // Ordtrening: en liten kortstokk med verifiserte ord og fraser, planlagt
@@ -2023,6 +2049,8 @@ function setChatLang(lang) {
   langToggleBtn.title = LANG_TITLES[lang];
   subtitleEl.textContent = SUBTITLES[lang];
   clearBtn.title = CLEAR_TITLES[lang];
+  exportBtn.title = EXPORT_TITLES[lang];
+  importBtn.title = IMPORT_TITLES[lang];
   applyScriptToggleLabel();
   updatePlaceholder();
   updateStreak();
@@ -2060,6 +2088,82 @@ clearBtn.addEventListener('click', () => {
   messagesEl.innerHTML = '';
   clearError();
   saveChat();
+});
+
+// Bunter alle appens localStorage-nokler (delt prefiks "nohchiyn.") til en
+// nedlastbar JSON-fil, og kan lese den samme fila tilbake -- se
+// IMPORT_CONFIRMS-kommentaren over for hvorfor.
+const PROGRESS_KEY_PREFIX = 'nohchiyn.';
+
+function collectStoredProgress() {
+  const data = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key || !key.startsWith(PROGRESS_KEY_PREFIX)) continue;
+    try {
+      data[key] = JSON.parse(localStorage.getItem(key));
+    } catch (e) {
+      // Odelagt verdi -- hoppes over istedenfor aa odelegge hele eksporten.
+    }
+  }
+  return data;
+}
+
+exportBtn.addEventListener('click', () => {
+  const bundle = {
+    app: 'nohchiyn',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: collectStoredProgress()
+  };
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'noxchi-fremgang-' + dateKey(new Date()) + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+});
+
+importBtn.addEventListener('click', () => importFileInput.click());
+
+importFileInput.addEventListener('change', async () => {
+  const file = importFileInput.files[0];
+  importFileInput.value = ''; // saa samme fil kan velges paa nytt senere
+  if (!file) return;
+
+  let bundle;
+  try {
+    bundle = JSON.parse(await file.text());
+  } catch (e) {
+    alert(IMPORT_ERRORS[chatLang]);
+    return;
+  }
+
+  const data = bundle && bundle.data;
+  const hasProgressData = !!data && typeof data === 'object' &&
+    Object.keys(data).some((key) => key.startsWith(PROGRESS_KEY_PREFIX));
+  if (!hasProgressData) {
+    alert(IMPORT_ERRORS[chatLang]);
+    return;
+  }
+
+  if (!confirm(IMPORT_CONFIRMS[chatLang])) return;
+
+  Object.keys(data).forEach((key) => {
+    // Bare appens egne nokler skrives -- en fil skal aldri kunne plante
+    // vilkaarlige nokler andre steder i nettleserens lagring.
+    if (!key.startsWith(PROGRESS_KEY_PREFIX)) return;
+    writeStored(key, data[key]);
+  });
+
+  alert(IMPORT_DONE[chatLang]);
+  // Enklest og tryggest maate aa faa alt (samtale, streak, SRS-plan,
+  // sprak/skrift-valg) til aa gjenspeile den importerte tilstanden
+  // overalt i appen, istedenfor aa gjenta hver moduls egen restore()-logikk her.
+  location.reload();
 });
 
 function appendBubbleNote(bubble, text) {
