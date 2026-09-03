@@ -149,6 +149,20 @@ def translate(text: str, target: str, source: str = "auto", glossary_lang: str =
     if glossary_hit is not None:
         return glossary_hit, lookup_lang
 
+    phrase_segments = glossary.find_phrases(text, target, lookup_lang)
+    if phrase_segments:
+        parts = []
+        for segment, glossary_translation in phrase_segments:
+            if glossary_translation is not None:
+                parts.append(glossary_translation)
+                continue
+            segment = segment.strip()
+            if not segment:
+                continue
+            segment_translated, _ = translate(segment, target, source=source, glossary_lang=glossary_lang)
+            parts.append(segment_translated)
+        return " ".join(parts), lookup_lang
+
     cache_key = (text, target, source)
     if cache_key in _translate_cache:
         return _translate_cache[cache_key]

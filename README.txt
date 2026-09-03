@@ -63,8 +63,12 @@ kodeendring, bare en endring i glossary.json:
   - Nokkelen er kildeteksten, verdien er den tsjetsjenske
     oversettelsen.
   - Oppslaget er eksakt, men taaler store/smaa bokstaver og ekstra
-    mellomrom -- "  Takk  " treffer oppforingen "takk". Delvise treff
-    inne i en lengre setning gjor det ikke.
+    mellomrom -- "  Takk  " treffer oppforingen "takk". Staar en
+    oppforing *inne i* en lengre setning ("Takk for hjelpen!") brukes
+    ogsaa den verifiserte oversettelsen for akkurat den biten, mens
+    resten av setningen oversettes med Google som for -- treffet maa
+    fortsatt vaere hele ord/fraser (saa "en" i "enkel" treffer ikke
+    oppforingen "en").
   - Skriv noklene med liten forbokstav, saa er filen lett aa lese.
   - Endringer leses inn naar appen starter, saa start den paa nytt
     etterpaa.
