@@ -195,7 +195,7 @@
     padding: 3px;
     gap: 2px;
   }
-  .lang-flag-btn, .clear-btn {
+  .lang-flag-btn, .clear-btn, .script-toggle-btn {
     border: none;
     background: rgba(255, 255, 255, 0.12);
     border-radius: 10px;
@@ -204,8 +204,17 @@
     padding: 7px 10px;
     cursor: pointer;
   }
-  .lang-flag-btn:hover, .clear-btn:hover {
+  .lang-flag-btn:hover, .clear-btn:hover, .script-toggle-btn:hover {
     background: rgba(255, 255, 255, 0.2);
+  }
+  .script-toggle-btn {
+    font-size: 13px;
+    font-weight: 700;
+    color: #e8dfc8;
+  }
+  .script-toggle-btn.active {
+    background: var(--accent);
+    color: var(--primary-dark);
   }
   .streak {
     flex: 0 0 auto;
@@ -577,7 +586,7 @@
       padding: 8px 4px;
       white-space: nowrap;
     }
-    .lang-flag-btn, .clear-btn {
+    .lang-flag-btn, .clear-btn, .script-toggle-btn {
       flex: 0 0 auto;
     }
     .input-row {
@@ -621,6 +630,7 @@
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
           <button class="mode-btn" id="mode-practice-btn" type="button">Ordtrening</button>
         </div>
+        <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
         <button class="clear-btn" id="clear-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
@@ -666,6 +676,7 @@ const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const modePracticeBtn = document.getElementById('mode-practice-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
+const scriptToggleBtn = document.getElementById('script-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
 const translatePanel = document.getElementById('translate-panel');
 const wrapEl = document.querySelector('.wrap');
@@ -739,6 +750,49 @@ function writeStored(key, value) {
   } catch (e) {
     // Full kvote eller avslaatt lagring -- ingenting aa gjore, fortsett.
   }
+}
+
+// Kyrillisk/latinsk skriftvisning (issue #6). Bare hvordan tsjetsjensk
+// tekst VISES paa skjermen -- /gloss-oppslag og TTS bruker alltid den
+// originale kyrilliske teksten (se dataset.che i appendGlossableText).
+const SCRIPT_STORAGE_KEY = 'nohchiyn.script';
+let scriptMode = 'cyr'; // 'cyr' eller 'latin'
+
+function displayChe(cheText) {
+  return scriptMode === 'latin' ? transliterateToLatin(cheText) : cheText;
+}
+
+const SCRIPT_TOGGLE_TITLES = {
+  no: { toLatin: 'Vis tsjetsjensk med latinske bokstaver', toCyr: 'Vis tsjetsjensk med kyrillisk skrift' },
+  en: { toLatin: 'Show Chechen in Latin letters', toCyr: 'Show Chechen in Cyrillic script' }
+};
+
+function applyScriptToggleLabel() {
+  scriptToggleBtn.classList.toggle('active', scriptMode === 'latin');
+  scriptToggleBtn.textContent = scriptMode === 'latin' ? 'Аа' : 'Aa';
+  scriptToggleBtn.title = SCRIPT_TOGGLE_TITLES[chatLang][scriptMode === 'latin' ? 'toCyr' : 'toLatin'];
+}
+
+// Bytter visningen for all tsjetsjensk tekst som allerede staar paa
+// skjermen, uten aa hente noe paa nytt fra serveren.
+function refreshChechenDisplays() {
+  document.querySelectorAll('.gloss-word').forEach((el) => {
+    if (el.dataset.che) el.textContent = displayChe(el.dataset.che);
+  });
+  if (practiceCurrent) practiceChe.textContent = displayChe(practiceCurrent.che);
+}
+
+function setScriptMode(mode) {
+  scriptMode = mode === 'latin' ? 'latin' : 'cyr';
+  writeStored(SCRIPT_STORAGE_KEY, { mode: scriptMode });
+  applyScriptToggleLabel();
+  refreshChechenDisplays();
+}
+
+function loadScriptMode() {
+  const saved = readStored(SCRIPT_STORAGE_KEY);
+  scriptMode = saved && saved.mode === 'latin' ? 'latin' : 'cyr';
+  applyScriptToggleLabel();
 }
 
 function saveChat() {
@@ -877,6 +931,77 @@ let glossActiveWord = null;
 // tegn, og apostrof/bindestrek er med fordi de staar inne i ord.
 const WORD_PATTERN_SOURCE = "[\\p{L}\\p{M}\\p{N}'’-]+";
 
+// Tsjetsjensk kyrillisk -> latinsk transkripsjon. Dette er en omtrentlig,
+// uformell romanisering (ikke en offisiell rettskrivning) ment for lesere
+// som er mer vant med det latinske alfabetet enn kyrillisk. Digrafer med
+// palochka (Ӏ) -- gӀ/kӀ/pӀ/tӀ/chӀ/tsӀ/hӀ -- og standalone Ӏ far en
+// apostrof (markerer ejektiv/faryngal/glottal uttale), aa/oe/ue-lyder
+// (аь/оь/уь) blir ä/ö/ü, og е/ё/ю/я far en "y" foran naar de star forst i
+// ordet eller etter en vokal/ъ/ь (ellers bare e/o/u/a).
+//
+// Nokler brukes med versaler (ch.toUpperCase()) for oppslag, siden
+// palochka (Ӏ, U+04C0) sin Unicode-smaabokstav (U+04CF) nesten aldri
+// brukes i tsjetsjensk tekst -- normalisering til STOR bokstav unngaar
+// dermed a matche feil kodepunkt for akkurat det tegnet.
+const TRANSLIT_DIGRAPHS = {
+  'АЬ': 'ä', 'ОЬ': 'ö', 'УЬ': 'ü',
+  'КЪ': "q'", 'ГӀ': "g'", 'КӀ': "k'", 'ПӀ': "p'", 'ТӀ': "t'", 'ЧӀ': "ch'", 'ЦӀ': "ts'", 'ХӀ': "h'"
+};
+
+const TRANSLIT_SINGLE = {
+  'А': 'a', 'Б': 'b', 'В': 'v', 'Г': 'g', 'Д': 'd', 'Е': 'e', 'Ё': 'o', 'Ж': 'zh', 'З': 'z',
+  'И': 'i', 'Й': 'y', 'К': 'k', 'Л': 'l', 'М': 'm', 'Н': 'n', 'О': 'o', 'П': 'p', 'Р': 'r',
+  'С': 's', 'Т': 't', 'У': 'u', 'Ф': 'f', 'Х': 'h', 'Ц': 'ts', 'Ч': 'ch', 'Ш': 'sh', 'Щ': 'shch',
+  'Ъ': "'", 'Ы': 'y', 'Ь': '', 'Э': 'e', 'Ю': 'u', 'Я': 'a', 'Ӏ': "'"
+};
+
+// е/ё/ю/я far "y" foran naar de ikke folger en konsonant (Ordet ganger
+// aldri en konsonant selv -- se TRANSLIT_CONSONANTS).
+const TRANSLIT_IOTATED = new Set(['Е', 'Ё', 'Ю', 'Я']);
+const TRANSLIT_CONSONANTS = new Set([
+  'Б', 'В', 'Г', 'Д', 'Ж', 'З', 'К', 'Л', 'М', 'Н', 'П', 'Р', 'С', 'Т', 'Ф', 'Х', 'Ц', 'Ч', 'Ш', 'Щ', 'Ӏ'
+]);
+
+function transliterateToLatin(text) {
+  let result = '';
+  let prevUpper = null;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const upper = ch.toUpperCase();
+    const isUpperSource = ch === upper;
+    const twoUpper = i + 1 < text.length ? upper + text[i + 1].toUpperCase() : null;
+
+    if (twoUpper && Object.prototype.hasOwnProperty.call(TRANSLIT_DIGRAPHS, twoUpper)) {
+      let out = TRANSLIT_DIGRAPHS[twoUpper];
+      if (isUpperSource && out) out = out.charAt(0).toUpperCase() + out.slice(1);
+      result += out;
+      prevUpper = twoUpper.charAt(1);
+      i++; // hopp over det andre tegnet i digrafen
+      continue;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(TRANSLIT_SINGLE, upper)) {
+      let out = TRANSLIT_SINGLE[upper];
+      if (TRANSLIT_IOTATED.has(upper)) {
+        const iotate = !prevUpper || !TRANSLIT_CONSONANTS.has(prevUpper);
+        if (iotate) out = 'y' + out;
+      }
+      if (isUpperSource && out) out = out.charAt(0).toUpperCase() + out.slice(1);
+      result += out;
+      prevUpper = upper;
+      continue;
+    }
+
+    // Ikke-kyrillisk tegn (mellomrom, tegnsetting, tall, latinske
+    // bokstaver) -- uendret, og bryter en eventuell iotasjons-kjede.
+    result += ch;
+    prevUpper = null;
+  }
+
+  return result;
+}
+
 function appendGlossableText(el, text) {
   const pattern = new RegExp(WORD_PATTERN_SOURCE, 'gu');
   let lastIndex = 0;
@@ -889,7 +1014,8 @@ function appendGlossableText(el, text) {
 
     const word = document.createElement('span');
     word.className = 'gloss-word';
-    word.textContent = match[0];
+    word.dataset.che = match[0]; // originalen -- brukes til /gloss og TTS uansett hvilket skrift som vises
+    word.textContent = displayChe(match[0]);
     word.addEventListener('click', (e) => {
       e.stopPropagation(); // ellers spilles hele boblen av samtidig
       showGloss(word);
@@ -955,7 +1081,7 @@ function renderGloss(wordEl, body, failed) {
 }
 
 async function showGloss(wordEl) {
-  const word = wordEl.textContent;
+  const word = wordEl.dataset.che || wordEl.textContent;
   hideGloss();
   glossActiveWord = wordEl;
   wordEl.classList.add('gloss-active');
@@ -1365,7 +1491,7 @@ function updatePracticeStatus() {
 function renderCardText(card) {
   const category = CATEGORY_LABELS[card.category];
   practiceCategory.textContent = category ? category[chatLang] : (card.category || '');
-  practiceChe.textContent = card.che;
+  practiceChe.textContent = displayChe(card.che);
   practiceGloss.textContent = card[chatLang];
 }
 
@@ -1515,6 +1641,7 @@ function setChatLang(lang) {
   langToggleBtn.title = LANG_TITLES[lang];
   subtitleEl.textContent = SUBTITLES[lang];
   clearBtn.title = CLEAR_TITLES[lang];
+  applyScriptToggleLabel();
   updatePlaceholder();
   updateStreak();
   refreshAudioControls();
@@ -1522,6 +1649,7 @@ function setChatLang(lang) {
 }
 
 setChatLang('no');
+loadScriptMode();
 loadPlaybackRate();
 restoreChat();
 loadDeck();
@@ -1532,6 +1660,9 @@ modePracticeBtn.addEventListener('click', openPractice);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();
+});
+scriptToggleBtn.addEventListener('click', () => {
+  setScriptMode(scriptMode === 'latin' ? 'cyr' : 'latin');
 });
 
 clearBtn.addEventListener('click', () => {
