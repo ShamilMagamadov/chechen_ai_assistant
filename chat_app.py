@@ -33,12 +33,14 @@ Aapne deretter:
 """
 
 import io
+import json
 import os
 import re
 import sys
 import tempfile
 import time
 import urllib.parse
+from collections import OrderedDict
 
 # Ma skje FOR faster_whisper/ctranslate2 importeres -- ctranslate2 sitt
 # native lag slaar opp enkelte cuDNN-DLL-er (f.eks. cudnn_ops64_9.dll)
@@ -96,7 +98,61 @@ AUDIO_SUFFIX_BY_MIMETYPE = {
 # endepunktet direkte fra brukerens nettleser.
 TRANSLATE_IMPERSONATE = "chrome124"
 
-_translate_cache = {}
+TRANSLATE_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "translate_cache.json")
+# Litt over hvor mange unike fraser en typisk okt genererer, saa fila ikke
+# vokser ubegrenset over lang tids bruk.
+MAX_TRANSLATE_CACHE_ENTRIES = 2000
+
+
+def _load_translate_cache() -> OrderedDict:
+    """Leser oversettelses-cachen fra forrige kjoring, saa fraser appen
+    allerede har oversatt ikke koster en ny tur til Google etter en
+    omstart. Som med deck.py/glossary.py sin lasting skal en manglende
+    eller odelagt fil ikke ta ned appen -- da starter vi bare med en tom
+    cache."""
+    try:
+        with open(TRANSLATE_CACHE_PATH, encoding="utf-8") as f:
+            raw = json.load(f)
+    except FileNotFoundError:
+        return OrderedDict()
+    except (OSError, ValueError) as e:
+        print(f"Kunne ikke lese oversettelses-cachen ({TRANSLATE_CACHE_PATH}): {e} -- starter med tom cache.")
+        return OrderedDict()
+
+    if not isinstance(raw, list):
+        print(f"Oversettelses-cachen ({TRANSLATE_CACHE_PATH}) har feil format -- starter med tom cache.")
+        return OrderedDict()
+
+    cache = OrderedDict()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            key = (entry["text"], entry["target"], entry["source"])
+            value = (entry["translated"], entry.get("detected_lang"))
+        except KeyError:
+            continue
+        cache[key] = value
+    return cache
+
+
+def _save_translate_cache():
+    # Best-effort -- en mislykket skriving (f.eks. skrivebeskyttet disk)
+    # skal ikke stoppe selve oversettelsen, bare det at den caches til
+    # neste omstart.
+    entries = [
+        {"text": key[0], "target": key[1], "source": key[2],
+         "translated": value[0], "detected_lang": value[1]}
+        for key, value in _translate_cache.items()
+    ]
+    try:
+        with open(TRANSLATE_CACHE_PATH, "w", encoding="utf-8") as f:
+            json.dump(entries, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        print(f"Kunne ikke lagre oversettelses-cachen: {e}")
+
+
+_translate_cache = _load_translate_cache()
 
 app = Flask(__name__)
 
@@ -192,7 +248,14 @@ def translate(text: str, target: str, source: str = "auto", glossary_lang: str =
     segments = [seg[0] for seg in data[0] if seg[0]]
     translated = "".join(segments)
     detected_lang = data[2] if len(data) > 2 else None
+
     _translate_cache[cache_key] = (translated, detected_lang)
+    # Enkel FIFO-utkasting: det eldste oppslaget forsvinner forst, saa
+    # fila har en fast, dokumentert grense uansett hvor lenge appen kjorer.
+    if len(_translate_cache) > MAX_TRANSLATE_CACHE_ENTRIES:
+        _translate_cache.popitem(last=False)
+    _save_translate_cache()
+
     return translated, detected_lang
 
 
