@@ -85,6 +85,62 @@
   .translate-panel .error {
     padding: 0;
   }
+  .tr-input-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .tr-input-row textarea {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .char-helper-toggle {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--primary-dark);
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .char-helper-toggle:hover {
+    border-color: var(--accent);
+  }
+  .char-helper-toggle.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--primary-dark);
+  }
+  .char-helper-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .char-helper-strip[hidden] {
+    display: none;
+  }
+  .char-helper-btn {
+    flex: 0 0 auto;
+    min-width: 44px;
+    min-height: 40px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .char-helper-btn:hover {
+    border-color: var(--accent);
+    background: #fffaf0;
+  }
   .tr-status {
     font-size: 12px;
     color: var(--text-muted);
@@ -846,7 +902,11 @@
 
   <div class="translate-panel mobile-hidden" id="translate-panel">
     <h2>Oversetter</h2>
-    <textarea id="tr-input" placeholder="Skriv noe på norsk eller tsjetsjensk..." rows="1"></textarea>
+    <div class="tr-input-row">
+      <textarea id="tr-input" placeholder="Skriv noe på norsk eller tsjetsjensk..." rows="1"></textarea>
+      <button class="char-helper-toggle" id="tr-char-toggle" type="button" aria-expanded="false">Ӏ</button>
+    </div>
+    <div class="char-helper-strip" id="tr-char-strip" hidden></div>
     <div class="tr-status" id="tr-status"></div>
     <div class="tr-output" id="tr-output" title="Klikk for å høre igjen">Oversettelse vises her...</div>
     <div id="tr-audio-controls" hidden></div>
@@ -982,6 +1042,7 @@ function setScriptMode(mode) {
   writeStored(SCRIPT_STORAGE_KEY, { mode: scriptMode });
   applyScriptToggleLabel();
   refreshChechenDisplays();
+  refreshCharHelpers();
 }
 
 function loadScriptMode() {
@@ -1195,6 +1256,76 @@ function transliterateToLatin(text) {
   }
 
   return result;
+}
+
+// Tsjetsjensk tegnhjelp (issue #32): standard tastaturoppsett mangler
+// bokstaver/digrafer som brukes hele tiden i tsjetsjensk -- viktigst
+// palochka "Ӏ" (f.eks. i "ХӀаъ", "ЦӀа"). Tegnsettet gjenbruker de samme
+// digrafene skriftbryteren allerede kjenner (TRANSLIT_DIGRAPHS/
+// TRANSLIT_SINGLE) istedenfor en egen liste som kunne komme ut av synk
+// med hva appen selv vet om tsjetsjensk rettskriving, og viser
+// kyrillisk eller latinsk sett etter samme valg som skriftbryteren.
+const CHECHEN_SPECIAL_CHARS = {
+  cyr: ['Ӏ', 'гӀ', 'кӀ', 'пӀ', 'тӀ', 'хӀ', 'цӀ', 'чӀ', 'къ', 'аь', 'оь', 'уь'],
+  latin: ["'", "g'", "k'", "p'", "t'", "h'", "ts'", "ch'", "q'", 'ä', 'ö', 'ü']
+};
+
+const CHAR_HELPER_TITLES = { no: 'Tsjetsjenske tegn', en: 'Chechen characters' };
+
+// Setter inn tekst der markoeren star i et tekstfelt (eller erstatter
+// det som er markert), og sender et 'input'-event etterpaa saa felter
+// med egne input-lyttere (f.eks. auto-oversettelse i
+// Oversetter-panelet) oppdaterer seg akkurat som ved vanlig skriving.
+function insertAtCursor(field, text) {
+  const start = field.selectionStart ?? field.value.length;
+  const end = field.selectionEnd ?? field.value.length;
+  field.value = field.value.slice(0, start) + text + field.value.slice(end);
+  const caret = start + text.length;
+  field.selectionStart = field.selectionEnd = caret;
+  field.focus();
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// Bygger en kollapsibar tegnrad knyttet til et gitt tekstfelt: knappen
+// slaar raden av/paa, og raden fylles med innsettbare tegn for
+// gjeldende skrift naar den aapnes. Ingen egen tilstand utover om raden
+// er aapen, saa den samme funksjonen kan festes til et hvilket som
+// helst annet tekstfelt appen faar senere -- ikke bare Oversetter-feltet.
+const charHelpers = [];
+
+function createCharHelper(field, toggleBtn, stripEl) {
+  function render() {
+    stripEl.innerHTML = '';
+    const chars = CHECHEN_SPECIAL_CHARS[scriptMode === 'latin' ? 'latin' : 'cyr'];
+    chars.forEach((ch) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'char-helper-btn';
+      btn.textContent = ch;
+      btn.addEventListener('click', () => insertAtCursor(field, ch));
+      stripEl.appendChild(btn);
+    });
+  }
+
+  toggleBtn.title = CHAR_HELPER_TITLES[chatLang];
+  toggleBtn.addEventListener('click', () => {
+    const opening = stripEl.hidden;
+    stripEl.hidden = !opening;
+    toggleBtn.classList.toggle('active', opening);
+    toggleBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) render();
+  });
+
+  const helper = { stripEl, toggleBtn, render };
+  charHelpers.push(helper);
+  return helper;
+}
+
+function refreshCharHelpers() {
+  charHelpers.forEach((helper) => {
+    helper.toggleBtn.title = CHAR_HELPER_TITLES[chatLang];
+    if (!helper.stripEl.hidden) helper.render();
+  });
 }
 
 function appendGlossableText(el, text) {
@@ -2214,6 +2345,7 @@ function setChatLang(lang) {
   applyPracticeLabels();
   applyDictationLabels();
   applyWodLabels();
+  refreshCharHelpers();
 }
 
 setChatLang('no');
@@ -2800,6 +2932,9 @@ const trOutput = document.getElementById('tr-output');
 const trStatus = document.getElementById('tr-status');
 const trError = document.getElementById('tr-error');
 const trAudioControls = document.getElementById('tr-audio-controls');
+const trCharToggle = document.getElementById('tr-char-toggle');
+const trCharStrip = document.getElementById('tr-char-strip');
+createCharHelper(trInput, trCharToggle, trCharStrip);
 let trLastText = '';
 let trDebounceTimer = null;
 let trAudio = new Audio();
