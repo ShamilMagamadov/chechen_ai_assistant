@@ -250,6 +250,68 @@
     cursor: pointer;
     color: #e8dfc8;
   }
+  .word-of-day {
+    position: relative;
+    margin: 14px 20px 0;
+    padding: 14px 34px 14px 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
+    cursor: pointer;
+    transition: border-color 0.15s;
+  }
+  .word-of-day[hidden] {
+    display: none;
+  }
+  .word-of-day:hover {
+    border-color: var(--accent);
+  }
+  .word-of-day.tts-loading {
+    opacity: 0.6;
+    cursor: wait;
+  }
+  .wod-label {
+    margin: 0 0 4px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .wod-che {
+    font-size: 18px;
+  }
+  .word-of-day .audio-controls {
+    margin-top: 8px;
+  }
+  .wod-gloss {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+  .wod-reveal {
+    margin-top: 10px;
+    width: auto;
+    font-size: 13px;
+    padding: 8px 12px;
+    min-height: 36px;
+  }
+  .wod-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 28px;
+    height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    border-radius: 999px;
+  }
+  .wod-close:hover {
+    background: rgba(43, 36, 32, 0.08);
+  }
   .mode-btn.active {
     background: var(--accent);
     color: var(--primary-dark);
@@ -514,8 +576,10 @@
   }
   .wrap.practice-mode #messages,
   .wrap.practice-mode .input-row,
+  .wrap.practice-mode .word-of-day,
   .wrap.dictation-mode #messages,
-  .wrap.dictation-mode .input-row {
+  .wrap.dictation-mode .input-row,
+  .wrap.dictation-mode .word-of-day {
     display: none;
   }
   /* Diktat: samme kort-utseende som Ordtrening (.practice-card), pluss et
@@ -736,6 +800,14 @@
         <button class="clear-btn" id="clear-btn" type="button" title="Tøm samtalen">&#x1F5D1;&#xFE0F;</button>
       </div>
     </header>
+    <div class="word-of-day" id="word-of-day" hidden>
+      <button class="wod-close" id="wod-close" type="button" aria-label="Lukk">&times;</button>
+      <p class="wod-label" id="wod-label"></p>
+      <p class="che-text wod-che" id="wod-che"></p>
+      <div id="wod-audio-controls"></div>
+      <p class="practice-gloss wod-gloss" id="wod-gloss" hidden></p>
+      <button class="practice-reveal wod-reveal" id="wod-reveal" type="button"></button>
+    </div>
     <div id="messages"></div>
     <div class="practice" id="practice-view" hidden>
       <div class="practice-topic-row" id="practice-topic-row" hidden>
@@ -901,6 +973,7 @@ function refreshChechenDisplays() {
     if (el.dataset.che) el.textContent = displayChe(el.dataset.che);
   });
   if (practiceCurrent) practiceChe.textContent = displayChe(practiceCurrent.che);
+  if (wordOfDayCard) wodChe.textContent = displayChe(wordOfDayCard.che);
   if (dictationAnswered) renderDictationResult();
 }
 
@@ -1440,6 +1513,88 @@ const practiceGrades = document.getElementById('practice-grades');
 const practiceStatus = document.getElementById('practice-status');
 const dueChip = document.getElementById('due-chip');
 
+// Dagens ord (issue #33): et enkelt, lavterskel kort fra den samme
+// verifiserte kortstokken (deckCards) som Ordtrening bruker, vist uten at
+// brukeren maa aapne en hel oevingsokt. Rent klientside -- samme ord hele
+// dagen, siden det regnes ut fra datoen istedenfor aa lagres noe sted.
+const wordOfDayEl = document.getElementById('word-of-day');
+const wodLabel = document.getElementById('wod-label');
+const wodChe = document.getElementById('wod-che');
+const wodAudioControls = document.getElementById('wod-audio-controls');
+const wodGloss = document.getElementById('wod-gloss');
+const wodReveal = document.getElementById('wod-reveal');
+const wodClose = document.getElementById('wod-close');
+const WOD_DISMISSED_STORAGE_KEY = 'nohchiyn.wod-dismissed';
+let wordOfDayCard = null;
+
+const WOD_LABELS = { no: 'Dagens ord', en: 'Word of the day' };
+const WOD_CLOSE_TITLES = {
+  no: 'Skjul dagens ord (for i dag)',
+  en: 'Hide word of the day (for today)'
+};
+
+// Samme dag skal alltid gi samme kort, og neste dag skal gi det neste --
+// daysBetween gir et tall som bare oeker med en per dogn, saa
+// modulo-kortstokkens lengde blir en enkel, forutsigbar syklus gjennom
+// hele kortstokken istedenfor et tilfeldig (og dermed ikke testbart) valg.
+function wordOfDayIndex(cardCount, todayKey) {
+  const days = daysBetween('1970-01-01', todayKey);
+  return ((days % cardCount) + cardCount) % cardCount;
+}
+
+function loadWodDismissed() {
+  const saved = readStored(WOD_DISMISSED_STORAGE_KEY);
+  return !!saved && saved.date === dateKey(new Date());
+}
+
+function dismissWordOfDay() {
+  writeStored(WOD_DISMISSED_STORAGE_KEY, { date: dateKey(new Date()) });
+  wordOfDayEl.hidden = true;
+}
+
+function applyWodLabels() {
+  wodLabel.textContent = WOD_LABELS[chatLang];
+  wodReveal.textContent = PRACTICE_REVEALS[chatLang];
+  wodClose.title = WOD_CLOSE_TITLES[chatLang];
+  if (wordOfDayCard) wodGloss.textContent = wordOfDayCard[chatLang];
+}
+
+function renderWordOfDay() {
+  if (!deckCards.length || loadWodDismissed()) {
+    wordOfDayCard = null;
+    wordOfDayEl.hidden = true;
+    return;
+  }
+
+  const index = wordOfDayIndex(deckCards.length, dateKey(new Date()));
+  wordOfDayCard = deckCards[index];
+
+  wodChe.textContent = displayChe(wordOfDayCard.che);
+  wodGloss.hidden = true;
+  wodReveal.hidden = false;
+  applyWodLabels();
+  wordOfDayEl.hidden = false;
+}
+
+wordOfDayEl.addEventListener('click', () => {
+  if (wordOfDayCard) speak(wordOfDayCard.che, wordOfDayEl);
+});
+
+wodReveal.addEventListener('click', (e) => {
+  e.stopPropagation();
+  wodGloss.hidden = false;
+  wodReveal.hidden = true;
+});
+
+wodAudioControls.appendChild(createAudioControls(() => {
+  if (wordOfDayCard) speak(wordOfDayCard.che, wordOfDayEl);
+}));
+
+wodClose.addEventListener('click', (e) => {
+  e.stopPropagation();
+  dismissWordOfDay();
+});
+
 // Diktat (issue #16): samme kortstokk (deckCards) som Ordtrening, men her
 // spilles ordet/frasen av foerst -- brukeren skriver det de hoerte, og
 // faar se fasiten ord for ord etterpaa. Ingen egen tilstand paa serveren:
@@ -1845,6 +2000,7 @@ async function loadDeck() {
   selectedTopic = loadSelectedTopic();
   populateTopicPicker();
   updateDueChip();
+  renderWordOfDay();
   if (chatMode === 'practice') startPracticeSession();
   if (chatMode === 'dictation') startDictationSession();
 }
@@ -2057,6 +2213,7 @@ function setChatLang(lang) {
   refreshAudioControls();
   applyPracticeLabels();
   applyDictationLabels();
+  applyWodLabels();
 }
 
 setChatLang('no');
