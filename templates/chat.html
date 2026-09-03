@@ -490,8 +490,80 @@
     text-align: center;
   }
   .wrap.practice-mode #messages,
-  .wrap.practice-mode .input-row {
+  .wrap.practice-mode .input-row,
+  .wrap.dictation-mode #messages,
+  .wrap.dictation-mode .input-row {
     display: none;
+  }
+  /* Diktat: samme kort-utseende som Ordtrening (.practice-card), pluss et
+     skrivefelt og en resultatvisning med ord-for-ord fasit. */
+  .dictation-card {
+    cursor: default;
+  }
+  #dictation-form {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+  }
+  .dictation-input {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+  }
+  .dictation-input:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+  .dictation-submit {
+    border: none;
+    border-radius: 10px;
+    background: var(--primary);
+    color: #f5efe1;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    padding: 0 16px;
+    cursor: pointer;
+    min-height: 44px;
+  }
+  .dictation-submit:hover:not(:disabled) {
+    background: var(--primary-dark);
+  }
+  .dictation-submit:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .dictation-result {
+    margin-top: 14px;
+    text-align: left;
+  }
+  .dictation-result[hidden] {
+    display: none;
+  }
+  .dictation-score {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+  .dictation-word {
+    padding: 1px 2px;
+    border-radius: 4px;
+  }
+  .dictation-word-correct {
+    background: rgba(27, 67, 50, 0.12);
+  }
+  .dictation-word-wrong {
+    background: rgba(165, 54, 42, 0.14);
+    text-decoration: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: var(--danger);
   }
   .mic-btn {
     border: none;
@@ -580,11 +652,13 @@
     .mode-btn {
       flex: 1;
       min-width: 0;
-      /* Tre knapper skal ligge ved siden av hverandre paa en telefon uten
+      /* Fire knapper skal ligge ved siden av hverandre paa en telefon uten
          aa skyve flagg- og papirkurv-knappen ut av headeren. */
-      font-size: 12px;
-      padding: 8px 4px;
+      font-size: 11px;
+      padding: 8px 2px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .lang-flag-btn, .clear-btn, .script-toggle-btn {
       flex: 0 0 auto;
@@ -629,6 +703,7 @@
           <button class="mode-btn active" id="mode-assistant-btn" type="button">Assistent</button>
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
           <button class="mode-btn" id="mode-practice-btn" type="button">Ordtrening</button>
+          <button class="mode-btn" id="mode-dictation-btn" type="button">Diktat</button>
         </div>
         <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
@@ -646,6 +721,19 @@
         <div class="grade-row" id="practice-grades" hidden></div>
       </div>
       <p class="practice-status" id="practice-status"></p>
+    </div>
+    <div class="practice" id="dictation-view" hidden>
+      <div class="practice-card dictation-card" id="dictation-card" hidden>
+        <p class="practice-category" id="dictation-category"></p>
+        <div id="dictation-audio-controls"></div>
+        <form id="dictation-form">
+          <input class="dictation-input" id="dictation-input" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="dictation-submit" id="dictation-submit-btn" type="submit"></button>
+        </form>
+        <div class="dictation-result" id="dictation-result" hidden></div>
+        <button class="practice-reveal" id="dictation-next-btn" type="button" hidden></button>
+      </div>
+      <p class="practice-status" id="dictation-status"></p>
     </div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
@@ -675,6 +763,7 @@ const errorBox = document.getElementById('error-box');
 const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const modePracticeBtn = document.getElementById('mode-practice-btn');
+const modeDictationBtn = document.getElementById('mode-dictation-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
 const scriptToggleBtn = document.getElementById('script-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
@@ -780,6 +869,7 @@ function refreshChechenDisplays() {
     if (el.dataset.che) el.textContent = displayChe(el.dataset.che);
   });
   if (practiceCurrent) practiceChe.textContent = displayChe(practiceCurrent.che);
+  if (dictationAnswered) renderDictationResult();
 }
 
 function setScriptMode(mode) {
@@ -826,7 +916,7 @@ function restoreChat() {
   if (!saved) return;
 
   if (saved.lang === 'no' || saved.lang === 'en') setChatLang(saved.lang);
-  if (saved.mode === 'assistant' || saved.mode === 'translate' || saved.mode === 'practice') {
+  if (saved.mode === 'assistant' || saved.mode === 'translate' || saved.mode === 'practice' || saved.mode === 'dictation') {
     setChatMode(saved.mode);
   }
 
@@ -1296,6 +1386,21 @@ const practiceGrades = document.getElementById('practice-grades');
 const practiceStatus = document.getElementById('practice-status');
 const dueChip = document.getElementById('due-chip');
 
+// Diktat (issue #16): samme kortstokk (deckCards) som Ordtrening, men her
+// spilles ordet/frasen av foerst -- brukeren skriver det de hoerte, og
+// faar se fasiten ord for ord etterpaa. Ingen egen tilstand paa serveren:
+// bare hvilket kort som star for tur, holdt i minnet.
+const dictationView = document.getElementById('dictation-view');
+const dictationCard = document.getElementById('dictation-card');
+const dictationCategory = document.getElementById('dictation-category');
+const dictationAudioControls = document.getElementById('dictation-audio-controls');
+const dictationForm = document.getElementById('dictation-form');
+const dictationInput = document.getElementById('dictation-input');
+const dictationSubmitBtn = document.getElementById('dictation-submit-btn');
+const dictationResult = document.getElementById('dictation-result');
+const dictationNextBtn = document.getElementById('dictation-next-btn');
+const dictationStatus = document.getElementById('dictation-status');
+
 const SRS_STORAGE_KEY = 'nohchiyn.srs';
 const GRADES = ['again', 'hard', 'good', 'easy'];
 const DEFAULT_EASE = 2.5;
@@ -1559,6 +1664,7 @@ document.addEventListener('visibilitychange', () => {
   // Kort kan ha forfalt mens appen laa i bakgrunnen. Henter dem naar
   // okten allerede er ferdig -- et kort som staar aapent avbrytes ikke.
   if (chatMode === 'practice' && !practiceCurrent) startPracticeSession();
+  if (chatMode === 'dictation' && !dictationCurrent) startDictationSession();
 });
 
 GRADES.forEach((grade) => {
@@ -1611,6 +1717,176 @@ async function loadDeck() {
   srsState = loadSrsState();
   updateDueChip();
   if (chatMode === 'practice') startPracticeSession();
+  if (chatMode === 'dictation') startDictationSession();
+}
+
+const DICTATION_SUBMIT_LABELS = { no: 'Sjekk', en: 'Check' };
+const DICTATION_NEXT_LABELS = { no: 'Neste', en: 'Next' };
+const DICTATION_PLACEHOLDERS = {
+  no: 'Skriv det du hørte, på tsjetsjensk...',
+  en: 'Type what you heard, in Chechen...'
+};
+const DICTATION_SCORE = {
+  no: (correct, total) => correct + ' av ' + total + ' ord riktig',
+  en: (correct, total) => correct + ' of ' + total + (total === 1 ? ' word' : ' words') + ' correct'
+};
+
+let dictationQueue = [];
+let dictationCurrent = null;
+let dictationAnswered = false;
+let dictationLastDiff = null;
+
+// Ord-for-ord-sammenligning, ikke tegn-for-tegn -- Tsjetsjensk har
+// diakritiske tegn/apostrofer brukeren lett kan bomme paa, saa hvert ord
+// normaliseres (kutter ytre tegnsetting, small caps, NFC) foer det
+// sammenlignes, samme idé som normalize() i glossary.py.
+function normalizeDictationWord(word) {
+  return word.normalize('NFC').toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+}
+
+function diffDictationWords(target, attempt) {
+  const targetWords = target.trim().split(/\s+/).filter(Boolean);
+  const attemptWords = attempt.trim().split(/\s+/).filter(Boolean);
+  return targetWords.map((word, i) => {
+    const targetNorm = normalizeDictationWord(word);
+    const attemptWord = attemptWords[i];
+    const correct = !!targetNorm && attemptWord !== undefined && normalizeDictationWord(attemptWord) === targetNorm;
+    return { word, correct };
+  });
+}
+
+function shuffleDictationQueue() {
+  dictationQueue = shuffled(deckCards);
+}
+
+function startDictationSession() {
+  shuffleDictationQueue();
+  showNextDictationCard();
+}
+
+function showNextDictationCard() {
+  // Aldri tom saa lenge kortstokken har innhold -- stokker paa nytt
+  // istedenfor aa stoppe okten, samme "endeloes" idé som Diktat-modus
+  // trenger (i motsetning til Ordtrening, som stopper naar dagens
+  // repetisjoner er unnagjort).
+  if (!dictationQueue.length && deckCards.length) shuffleDictationQueue();
+  dictationCurrent = dictationQueue.shift() || null;
+  dictationAnswered = false;
+  dictationLastDiff = null;
+  renderDictationCard();
+}
+
+function renderDictationCard() {
+  const card = dictationCurrent;
+  dictationCard.hidden = !card;
+  updateDictationStatus();
+  if (!card) return;
+
+  const category = CATEGORY_LABELS[card.category];
+  dictationCategory.textContent = category ? category[chatLang] : (card.category || '');
+  dictationInput.value = '';
+  dictationInput.disabled = false;
+  dictationSubmitBtn.disabled = false;
+  dictationResult.hidden = true;
+  dictationResult.textContent = '';
+  dictationNextBtn.hidden = true;
+  dictationInput.focus();
+
+  speak(card.che, dictationCard);
+}
+
+// Bygger resultatpanelet fra siste sammenligning -- kalt baade rett etter
+// at svaret sjekkes, og naar sprak/skrift byttes etterpaa (uten aa telle
+// om paa nytt).
+function renderDictationResult() {
+  const card = dictationCurrent;
+  if (!card || !dictationLastDiff) return;
+
+  const diff = dictationLastDiff;
+  const correctCount = diff.filter((d) => d.correct).length;
+
+  dictationResult.textContent = '';
+
+  const score = document.createElement('p');
+  score.className = 'dictation-score';
+  score.textContent = DICTATION_SCORE[chatLang](correctCount, diff.length);
+  dictationResult.appendChild(score);
+
+  const line = document.createElement('p');
+  line.className = 'che-text';
+  diff.forEach((d, i) => {
+    const span = document.createElement('span');
+    span.className = 'dictation-word ' + (d.correct ? 'dictation-word-correct' : 'dictation-word-wrong');
+    span.textContent = displayChe(d.word);
+    line.appendChild(span);
+    if (i < diff.length - 1) line.appendChild(document.createTextNode(' '));
+  });
+  dictationResult.appendChild(line);
+
+  const gloss = document.createElement('p');
+  gloss.className = 'practice-gloss';
+  gloss.textContent = card[chatLang];
+  dictationResult.appendChild(gloss);
+
+  dictationResult.hidden = false;
+}
+
+function submitDictationAnswer() {
+  const card = dictationCurrent;
+  if (!card || dictationAnswered) return;
+
+  dictationLastDiff = diffDictationWords(card.che, dictationInput.value);
+  dictationAnswered = true;
+  dictationInput.disabled = true;
+  dictationSubmitBtn.disabled = true;
+  dictationNextBtn.hidden = false;
+  renderDictationResult();
+  recordPractice(); // teller i ovingsrekken, som resten av oevingsformene
+}
+
+function updateDictationStatus() {
+  if (!deckLoaded) {
+    dictationStatus.textContent = PRACTICE_LOADING[chatLang];
+  } else if (!deckCards.length) {
+    dictationStatus.textContent = PRACTICE_EMPTY[chatLang];
+  } else {
+    dictationStatus.textContent = '';
+  }
+}
+
+function applyDictationLabels() {
+  dictationSubmitBtn.textContent = DICTATION_SUBMIT_LABELS[chatLang];
+  dictationNextBtn.textContent = DICTATION_NEXT_LABELS[chatLang];
+  dictationInput.placeholder = DICTATION_PLACEHOLDERS[chatLang];
+  if (dictationCurrent) {
+    const category = CATEGORY_LABELS[dictationCurrent.category];
+    dictationCategory.textContent = category ? category[chatLang] : (dictationCurrent.category || '');
+  }
+  if (dictationAnswered) renderDictationResult();
+  updateDictationStatus();
+}
+
+dictationForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  submitDictationAnswer();
+});
+
+dictationNextBtn.addEventListener('click', () => {
+  showNextDictationCard();
+});
+
+dictationAudioControls.appendChild(createAudioControls(() => {
+  if (dictationCurrent) speak(dictationCurrent.che, dictationCard);
+}));
+
+// Samme monster som openPractice(): en okt bygges alltid opp paa nytt naa
+// modusen aapnes, saa den alltid starter med en frisk, stokket rekkefolge.
+function openDictation() {
+  stopVoiceMode();
+  clearError();
+  setChatMode('dictation');
+  startDictationSession();
+  saveChat();
 }
 
 function updatePlaceholder() {
@@ -1624,14 +1900,17 @@ function setChatMode(mode) {
   modeAssistantBtn.classList.toggle('active', mode === 'assistant');
   modeTranslateBtn.classList.toggle('active', mode === 'translate');
   modePracticeBtn.classList.toggle('active', mode === 'practice');
+  modeDictationBtn.classList.toggle('active', mode === 'dictation');
   // Paa mobil er den separate Oversetter-panelen redundant i de andre
-  // modusene (chatten har sin egen Oversetter-modus, og ordtreningen
-  // trenger plassen) -- skjul den der. Paavirker ikke desktop, hvor
-  // begge panelene alltid vises side om side.
+  // modusene (chatten har sin egen Oversetter-modus, og ordtreningen/
+  // diktaten trenger plassen) -- skjul den der. Paavirker ikke desktop,
+  // hvor begge panelene alltid vises side om side.
   translatePanel.classList.toggle('mobile-hidden', mode !== 'translate');
   wrapEl.classList.toggle('mobile-full', mode !== 'translate');
   wrapEl.classList.toggle('practice-mode', mode === 'practice');
+  wrapEl.classList.toggle('dictation-mode', mode === 'dictation');
   practiceView.hidden = mode !== 'practice';
+  dictationView.hidden = mode !== 'dictation';
   updatePlaceholder();
 }
 
@@ -1646,6 +1925,7 @@ function setChatLang(lang) {
   updateStreak();
   refreshAudioControls();
   applyPracticeLabels();
+  applyDictationLabels();
 }
 
 setChatLang('no');
@@ -1657,6 +1937,7 @@ loadDeck();
 modeAssistantBtn.addEventListener('click', () => { setChatMode('assistant'); saveChat(); });
 modeTranslateBtn.addEventListener('click', () => { setChatMode('translate'); saveChat(); });
 modePracticeBtn.addEventListener('click', openPractice);
+modeDictationBtn.addEventListener('click', openDictation);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();
