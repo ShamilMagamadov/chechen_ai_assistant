@@ -75,6 +75,7 @@ except ImportError:
 # try-blokken over -- den handler om manglende pip-pakker.
 import deck
 import glossary
+import grammar
 
 MODEL_ID = "facebook/mms-tts-che"
 OLLAMA_URL = "http://localhost:11434/api/chat"
@@ -464,6 +465,13 @@ def deck_route():
     nettleseren (localStorage), saa serveren leverer bare selve kortene
     -- de er like for alle."""
     return jsonify({"cards": deck.DECK})
+
+
+@app.route("/grammar")
+def grammar_route():
+    """Emnene til Grammatikk-modusen. Statisk innhold, saa serveren
+    leverer bare listen -- den er like for alle, som kortstokken."""
+    return jsonify({"topics": grammar.TOPICS})
 
 
 @app.route("/synthesize", methods=["POST"])
