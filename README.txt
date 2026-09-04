@@ -301,6 +301,25 @@ referansen med flere emner: rett i grammar.json og send en pull
 request, akkurat som med ordlisten og kortstokken.
 
 
+Ordbok -- bla og sok i alt verifisert innhold
+==============================================
+
+Sjette knapp i headeren ("Ordbok") er en sokbar, filtrerbar liste av
+alt hand-verifisert tsjetsjensk innhold appen har -- kortstokken
+(deck.json) og ordlisten (glossary.json) slaatt sammen til en enkelt
+liste, uten duplikater. Til forskjell fra Ordtrening (aktiv repetisjon,
+ett kort av gangen) og Grammatikk (forklarende lesestoff) er dette et
+rent oppslagsverk: du soker eller filtrerer paa kategori for aa finne
+et ord du lurer paa, ikke jobber deg gjennom en okt.
+
+Hver oppforing viser tsjetsjensk tekst (med samme avspilling og
+kyrillisk/latinsk skriftbryter som resten av appen, og trykkbare ord for
+oppslag), oversettelsen i valgt sprak, og kategori naar den er kjent.
+Listen hentes en gang fra /dictionary og bygges server-side i
+dictionary.py -- ingen maskinoversettelse er involvert, kun de samme
+verifiserte kildene som Ordtrening og Grammatikk allerede bruker.
+
+
 Samtalen huskes, og du far en ovingsrekke
 ==========================================
 

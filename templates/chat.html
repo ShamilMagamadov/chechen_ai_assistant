@@ -646,7 +646,10 @@
   .wrap.dictation-mode .word-of-day,
   .wrap.grammar-mode #messages,
   .wrap.grammar-mode .input-row,
-  .wrap.grammar-mode .word-of-day {
+  .wrap.grammar-mode .word-of-day,
+  .wrap.dictionary-mode #messages,
+  .wrap.dictionary-mode .input-row,
+  .wrap.dictionary-mode .word-of-day {
     display: none;
   }
   /* Grammatikk (issue #13): en liste av emner (ikke ett kort av gangen
@@ -715,6 +718,79 @@
     font-size: 12px;
     color: var(--text-muted);
     text-align: center;
+  }
+  /* Ordbok (issue #26): sokbar/filtrerbar liste av alt verifisert innhold
+     (kortstokk + ordliste slaatt sammen) -- til forskjell fra Ordtrening
+     (aktiv repetisjon) og Grammatikk (forklaringer) er dette rent
+     oppslagsverk, uten noen "riktig rekkefolge" aa jobbe seg gjennom. */
+  .dictionary-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .dictionary-view[hidden] {
+    display: none;
+  }
+  .dictionary-controls {
+    width: 100%;
+    max-width: 560px;
+    display: flex;
+    gap: 8px;
+  }
+  .dictionary-controls[hidden] {
+    display: none;
+  }
+  .dictionary-search {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 10px 12px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+  }
+  .dictionary-search:focus {
+    outline: none;
+    border-color: var(--primary);
+  }
+  .dictionary-category-select {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 45%;
+  }
+  .dictionary-entry {
+    width: 100%;
+    max-width: 560px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
+  }
+  .dictionary-entry-category {
+    margin: 0 0 6px;
+    font-size: 11px;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .dictionary-entry-che {
+    font-size: 18px;
+    margin: 0;
+  }
+  .dictionary-entry .audio-controls {
+    margin-top: 8px;
+  }
+  .dictionary-entry-gloss {
+    margin: 8px 0 0;
+    font-size: 14px;
+    color: var(--text-muted);
   }
   /* Diktat: samme kort-utseende som Ordtrening (.practice-card), pluss et
      skrivefelt og en resultatvisning med ord-for-ord fasit. */
@@ -926,6 +1002,7 @@
           <button class="mode-btn" id="mode-practice-btn" type="button">Ordtrening</button>
           <button class="mode-btn" id="mode-dictation-btn" type="button">Diktat</button>
           <button class="mode-btn" id="mode-grammar-btn" type="button">Grammatikk</button>
+          <button class="mode-btn" id="mode-dictionary-btn" type="button">Ordbok</button>
         </div>
         <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
@@ -974,6 +1051,14 @@
     <div class="grammar-view" id="grammar-view" hidden>
       <p class="grammar-status" id="grammar-status"></p>
     </div>
+    <div class="dictionary-view" id="dictionary-view" hidden>
+      <div class="dictionary-controls" id="dictionary-controls" hidden>
+        <input class="dictionary-search" id="dictionary-search" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <select class="practice-topic-select dictionary-category-select" id="dictionary-category-select"></select>
+      </div>
+      <p class="grammar-status" id="dictionary-status"></p>
+      <div id="dictionary-list"></div>
+    </div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
       <textarea id="input" placeholder="Si hei til den tsjetsjenske assistenten..."></textarea>
@@ -1008,6 +1093,7 @@ const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const modePracticeBtn = document.getElementById('mode-practice-btn');
 const modeDictationBtn = document.getElementById('mode-dictation-btn');
 const modeGrammarBtn = document.getElementById('mode-grammar-btn');
+const modeDictionaryBtn = document.getElementById('mode-dictionary-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
 const scriptToggleBtn = document.getElementById('script-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
@@ -2541,6 +2627,161 @@ function openGrammar() {
   saveChat();
 }
 
+// Ordbok (issue #26): en sokbar/filtrerbar liste av alt verifisert
+// innhold (kortstokk + ordliste, slaatt sammen server-side i
+// dictionary.py), hentet en gang fra /dictionary. Rent oppslagsverk, som
+// Grammatikk -- ingen tilstand aa lagre i localStorage utover selve
+// sok/filter-valget mens modusen er aapen.
+const dictionaryView = document.getElementById('dictionary-view');
+const dictionaryControls = document.getElementById('dictionary-controls');
+const dictionarySearchInput = document.getElementById('dictionary-search');
+const dictionaryCategorySelect = document.getElementById('dictionary-category-select');
+const dictionaryStatus = document.getElementById('dictionary-status');
+const dictionaryList = document.getElementById('dictionary-list');
+let dictionaryEntries = [];
+let dictionaryLoaded = false;
+let dictionarySearch = '';
+let dictionaryCategory = 'all';
+
+const DICTIONARY_LOADING = { no: 'Laster ordbok...', en: 'Loading dictionary...' };
+const DICTIONARY_EMPTY = { no: 'Ingen oppføringer funnet.', en: 'No entries found.' };
+const DICTIONARY_SEARCH_PLACEHOLDERS = {
+  no: 'Søk i tsjetsjensk eller oversettelse...',
+  en: 'Search Chechen or translation...'
+};
+
+function isDictionaryEntry(e) {
+  return e && typeof e.che === 'string' && e.che &&
+    typeof e.no === 'string' && typeof e.en === 'string' &&
+    typeof e.category === 'string';
+}
+
+// Emnene bygges fra selve listen (samme idé som availableTopics() for
+// Ordtrening), saa filteret alltid stemmer med det /dictionary faktisk
+// leverte.
+function dictionaryCategories() {
+  const seen = [];
+  dictionaryEntries.forEach((entry) => {
+    if (entry.category && !seen.includes(entry.category)) seen.push(entry.category);
+  });
+  return seen;
+}
+
+function populateDictionaryCategorySelect() {
+  const categories = dictionaryCategories();
+  if (dictionaryCategory !== 'all' && !categories.includes(dictionaryCategory)) dictionaryCategory = 'all';
+
+  dictionaryCategorySelect.innerHTML = '';
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = TOPIC_ALL_LABEL[chatLang];
+  dictionaryCategorySelect.appendChild(allOption);
+
+  categories.forEach((category) => {
+    const option = document.createElement('option');
+    option.value = category;
+    option.textContent = categoryLabel(category);
+    dictionaryCategorySelect.appendChild(option);
+  });
+
+  dictionaryCategorySelect.value = dictionaryCategory;
+}
+
+function matchesDictionarySearch(entry, query) {
+  if (!query) return true;
+  return (entry.che + ' ' + entry.no + ' ' + entry.en).toLowerCase().includes(query);
+}
+
+function filteredDictionaryEntries() {
+  const query = dictionarySearch.trim().toLowerCase();
+  return dictionaryEntries.filter((entry) =>
+    (dictionaryCategory === 'all' || entry.category === dictionaryCategory) &&
+    matchesDictionarySearch(entry, query));
+}
+
+function renderDictionary() {
+  dictionaryList.querySelectorAll('.dictionary-entry').forEach((el) => el.remove());
+
+  if (!dictionaryLoaded) {
+    dictionaryControls.hidden = true;
+    dictionaryStatus.textContent = DICTIONARY_LOADING[chatLang];
+    return;
+  }
+  if (!dictionaryEntries.length) {
+    dictionaryControls.hidden = true;
+    dictionaryStatus.textContent = DICTIONARY_EMPTY[chatLang];
+    return;
+  }
+  dictionaryControls.hidden = false;
+
+  const entries = filteredDictionaryEntries();
+  dictionaryStatus.textContent = entries.length ? '' : DICTIONARY_EMPTY[chatLang];
+
+  entries.forEach((entry) => {
+    const card = document.createElement('div');
+    card.className = 'dictionary-entry';
+
+    if (entry.category) {
+      const category = document.createElement('p');
+      category.className = 'dictionary-entry-category';
+      category.textContent = categoryLabel(entry.category);
+      card.appendChild(category);
+    }
+
+    const che = document.createElement('p');
+    che.className = 'dictionary-entry-che che-text';
+    appendGlossableText(che, entry.che);
+    card.appendChild(che);
+
+    card.appendChild(createAudioControls(() => speak(entry.che, card)));
+
+    const gloss = document.createElement('p');
+    gloss.className = 'dictionary-entry-gloss';
+    gloss.textContent = entry[chatLang];
+    card.appendChild(gloss);
+
+    dictionaryList.appendChild(card);
+  });
+}
+
+async function loadDictionary() {
+  try {
+    const response = await fetch('/dictionary');
+    const result = await response.json();
+    dictionaryEntries = Array.isArray(result.entries) ? result.entries.filter(isDictionaryEntry) : [];
+  } catch (e) {
+    dictionaryEntries = []; // uten innhold sier modusen bare fra at den er tom
+  }
+  dictionaryLoaded = true;
+  populateDictionaryCategorySelect();
+  if (chatMode === 'dictionary') renderDictionary();
+}
+
+function applyDictionaryLabels() {
+  dictionarySearchInput.placeholder = DICTIONARY_SEARCH_PLACEHOLDERS[chatLang];
+  populateDictionaryCategorySelect();
+  renderDictionary(); // viser selv "laster..." naar innholdet ikke er hentet enda
+}
+
+function openDictionary() {
+  stopVoiceMode();
+  clearError();
+  setChatMode('dictionary');
+  applyDictionaryLabels();
+  if (!dictionaryLoaded) loadDictionary();
+  saveChat();
+}
+
+dictionarySearchInput.addEventListener('input', () => {
+  dictionarySearch = dictionarySearchInput.value;
+  renderDictionary();
+});
+
+dictionaryCategorySelect.addEventListener('change', () => {
+  dictionaryCategory = dictionaryCategorySelect.value;
+  renderDictionary();
+});
+
 function updatePlaceholder() {
   // Ordtrening har ikke noe skrivefelt.
   const placeholder = PLACEHOLDERS[chatMode];
@@ -2554,6 +2795,7 @@ function setChatMode(mode) {
   modePracticeBtn.classList.toggle('active', mode === 'practice');
   modeDictationBtn.classList.toggle('active', mode === 'dictation');
   modeGrammarBtn.classList.toggle('active', mode === 'grammar');
+  modeDictionaryBtn.classList.toggle('active', mode === 'dictionary');
   // Paa mobil er den separate Oversetter-panelen redundant i de andre
   // modusene (chatten har sin egen Oversetter-modus, og ordtreningen/
   // diktaten trenger plassen) -- skjul den der. Paavirker ikke desktop,
@@ -2563,9 +2805,11 @@ function setChatMode(mode) {
   wrapEl.classList.toggle('practice-mode', mode === 'practice');
   wrapEl.classList.toggle('dictation-mode', mode === 'dictation');
   wrapEl.classList.toggle('grammar-mode', mode === 'grammar');
+  wrapEl.classList.toggle('dictionary-mode', mode === 'dictionary');
   practiceView.hidden = mode !== 'practice';
   dictationView.hidden = mode !== 'dictation';
   grammarView.hidden = mode !== 'grammar';
+  dictionaryView.hidden = mode !== 'dictionary';
   updatePlaceholder();
 }
 
@@ -2585,6 +2829,7 @@ function setChatLang(lang) {
   applyDictationLabels();
   applyWodLabels();
   refreshCharHelpers();
+  applyDictionaryLabels();
   if (grammarLoaded) renderGrammar();
 }
 
@@ -2599,6 +2844,7 @@ modeTranslateBtn.addEventListener('click', () => { setChatMode('translate'); sav
 modePracticeBtn.addEventListener('click', openPractice);
 modeDictationBtn.addEventListener('click', openDictation);
 modeGrammarBtn.addEventListener('click', openGrammar);
+modeDictionaryBtn.addEventListener('click', openDictionary);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();
