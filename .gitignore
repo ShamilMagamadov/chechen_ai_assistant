@@ -3,3 +3,4 @@ __pycache__/
 .venv/
 venv/
 translate_cache.json
+flagged_translations.jsonl

@@ -78,6 +78,34 @@ glossary.json og send en pull request -- det er en ren datafil, saa det
 trengs ingen kjennskap til koden.
 
 
+Meld fra om en oversettelse som ser feil ut
+============================================
+
+En liten flagg-knapp (🚩) star ved siden av avspillingsknappene under
+tsjetsjensk tekst i samtalen og i Oversetter-panelet. Ordlisten
+(glossary.json) dekker bare fraser noen allerede har rettet -- resten
+gaar gjennom Google sin motor, som bommer oftere paa tsjetsjensk enn
+paa storre sprak. Knappen lar deg si fra om noe ser galt ut der og da,
+uten aa maatte finne/redigere glossary.json selv.
+
+Aa trykke paa knappen legger til en linje i flagged_translations.jsonl (en
+fil per linje, ikke en enkelt stor JSON-fil -- lett aa greppe/tail'e
+etter hvert som den vokser):
+
+    {"timestamp": "...", "source_text": "...", "source_lang": "no",
+     "shown_translation": "...", "note": ""}
+
+Fila ligger ved siden av chat_app.py, opprettes automatisk ved forste
+flagg, og er lagt til .gitignore (samme som translate_cache.json) --
+den er lokal driftsdata, ikke noe som skal inn i repoet. En
+vedlikeholder gaar gjennom den innimellom og flytter reelle feil over
+til glossary.json/deck.json som en vanlig pull request.
+
+Flagging skjer i bakgrunnen og feiler stille: knappen viser en
+bekreftelse med en gang du trykker, uansett om selve nettverkskallet
+lykkes -- dette skal aldri kunne avbryte resten av appen.
+
+
 Snakk med assistenten (mikrofon)
 =================================
 

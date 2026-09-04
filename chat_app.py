@@ -41,6 +41,7 @@ import tempfile
 import time
 import urllib.parse
 from collections import OrderedDict
+from datetime import datetime, timezone
 
 # Ma skje FOR faster_whisper/ctranslate2 importeres -- ctranslate2 sitt
 # native lag slaar opp enkelte cuDNN-DLL-er (f.eks. cudnn_ops64_9.dll)
@@ -154,6 +155,26 @@ def _save_translate_cache():
 
 
 _translate_cache = _load_translate_cache()
+
+FLAGGED_TRANSLATIONS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flagged_translations.jsonl")
+
+
+def _append_flagged_translation(record: dict):
+    """Legger en flagget oversettelse til slutten av
+    flagged_translations.jsonl, saa en maintainer senere kan gaa gjennom
+    dem og rette opp i glossary.json/deck.json der det trengs.
+
+    Best-effort, som resten av fil-handteringen i appen (se
+    glossary.load_glossary): en mislykket skriving (skrivebeskyttet disk,
+    full disk, ...) skal aldri gi brukeren en feilmelding for noe saa
+    lite kritisk som en tilbakemelding -- da logges det bare i
+    terminalen, og selve meldingen kastes."""
+    try:
+        with open(FLAGGED_TRANSLATIONS_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"Kunne ikke lagre flagget oversettelse ({FLAGGED_TRANSLATIONS_PATH}): {e}")
+
 
 app = Flask(__name__)
 
@@ -465,6 +486,34 @@ def deck_route():
     nettleseren (localStorage), saa serveren leverer bare selve kortene
     -- de er like for alle."""
     return jsonify({"cards": deck.DECK})
+
+
+@app.route("/flag", methods=["POST"])
+def flag_translation():
+    """Lar brukeren melde fra om at en tsjetsjensk oversettelse ser feil
+    ut (issue #31). Loses ikke live -- ordlisten rettes fortsatt av et
+    menneske -- dette fjerner bare friksjonen ved AA melde fra, ved aa
+    logge det et sted en vedlikeholder kan gaa gjennom senere.
+
+    Skal aldri gi brukeren en feilmelding: en tom/ugyldig melding
+    ignoreres stille, og en mislykket skriving haandteres i
+    _append_flagged_translation()."""
+    data = request.get_json(silent=True) or {}
+    source_text = (data.get("source_text") or "").strip()
+    shown_translation = (data.get("shown_translation") or "").strip()
+    source_lang = (data.get("source_lang") or "").strip()
+    note = (data.get("note") or "").strip()
+
+    if source_text and shown_translation:
+        _append_flagged_translation({
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "source_text": source_text,
+            "source_lang": source_lang,
+            "shown_translation": shown_translation,
+            "note": note,
+        })
+
+    return jsonify({"ok": True})
 
 
 @app.route("/grammar")
