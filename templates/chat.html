@@ -492,6 +492,14 @@
     border-color: var(--accent);
     color: var(--primary-dark);
   }
+  .flag-btn:hover:not(:disabled) {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+  .flag-btn:disabled {
+    cursor: default;
+    opacity: 0.7;
+  }
   /* Ordtrening: ett kort av gangen, midt i det omraadet chatten ellers
      fyller (se .wrap.practice-mode lenger ned, som skjuler chatten). */
   .practice {
@@ -1584,16 +1592,46 @@ function applyAudioLabels(row) {
   slowBtn.title = SLOW_TITLES[chatLang];
   slowBtn.classList.toggle('active', slow);
   slowBtn.setAttribute('aria-pressed', slow ? 'true' : 'false');
+
+  // Flagg-knappen finnes bare paa rader som ble bygd med et
+  // getFlagPayload-kall (se createAudioControls) -- ikke paa alle.
+  const flagBtn = row.querySelector('.flag-btn');
+  if (flagBtn && !flagBtn.dataset.sent) flagBtn.title = FLAG_TITLES[chatLang];
 }
 
 function refreshAudioControls() {
   document.querySelectorAll('.audio-controls').forEach(applyAudioLabels);
 }
 
-// Knapperaden under hver tsjetsjenske tekst: spill av igjen, og skru
-// sakte avspilling av/paa. Sakte-valget er felles for hele appen (og
+// Sender en "denne oversettelsen ser feil ut"-melding til /flag (issue
+// #31). Rent varslende for brukeren -- selve ordlisten rettes fortsatt
+// av et menneske -- saa vi hverken venter paa svaret med en spinner
+// eller viser en feilmelding om kallet mislykkes: knappen gaar bare til
+// en liten bekreftelse med en gang brukeren trykker.
+async function submitTranslationFlag(payload, flagBtn) {
+  if (flagBtn.dataset.sent) return;
+  flagBtn.dataset.sent = '1';
+  flagBtn.disabled = true;
+  flagBtn.textContent = '✅';
+  flagBtn.title = FLAG_SENT_TITLES[chatLang];
+
+  try {
+    await fetch('/flag', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {
+    // Stille -- flagget er allerede vist som sendt til brukeren, og en
+    // mislykket nettverksforespoersel her skal ikke avbryte noe annet.
+  }
+}
+
+// Knapperaden under hver tsjetsjenske tekst: spill av igjen, skru sakte
+// avspilling av/paa, og (der getFlagPayload er gitt) meld fra om at
+// oversettelsen ser feil ut. Sakte-valget er felles for hele appen (og
 // huskes), saa alle radene viser samme tilstand.
-function createAudioControls(play) {
+function createAudioControls(play, getFlagPayload) {
   const row = document.createElement('div');
   row.className = 'audio-controls';
 
@@ -1618,6 +1656,22 @@ function createAudioControls(play) {
 
   row.appendChild(repeatBtn);
   row.appendChild(slowBtn);
+
+  if (getFlagPayload) {
+    const flagBtn = document.createElement('button');
+    flagBtn.type = 'button';
+    flagBtn.className = 'audio-btn flag-btn';
+    flagBtn.textContent = '🚩';
+    flagBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const payload = getFlagPayload();
+      if (payload && payload.source_text && payload.shown_translation) {
+        submitTranslationFlag(payload, flagBtn);
+      }
+    });
+    row.appendChild(flagBtn);
+  }
+
   applyAudioLabels(row);
   return row;
 }
@@ -1677,6 +1731,12 @@ const SLOW_TITLES = {
   no: 'Spill av sakte (0,7×) for å øve på uttalen',
   en: 'Play slowly (0.7×) to practise pronunciation'
 };
+
+const FLAG_TITLES = {
+  no: 'Meld at denne oversettelsen ser feil ut',
+  en: 'Report that this translation looks wrong'
+};
+const FLAG_SENT_TITLES = { no: 'Sendt, takk!', en: 'Sent, thanks!' };
 
 const CLEAR_CONFIRMS = {
   no: 'Slette den lagrede samtalen?',
@@ -2670,7 +2730,11 @@ function addAssistantBubble(cheText, noText) {
 
   div.appendChild(che);
   div.appendChild(no);
-  div.appendChild(createAudioControls(() => speak(cheText, div)));
+  div.appendChild(createAudioControls(() => speak(cheText, div), () => ({
+    source_text: noText,
+    source_lang: chatLang,
+    shown_translation: cheText
+  })));
   div.addEventListener('click', () => speak(cheText, div));
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -3117,6 +3181,8 @@ const trCharToggle = document.getElementById('tr-char-toggle');
 const trCharStrip = document.getElementById('tr-char-strip');
 createCharHelper(trInput, trCharToggle, trCharStrip);
 let trLastText = '';
+let trLastSourceText = '';
+let trLastSourceLang = '';
 let trDebounceTimer = null;
 let trAudio = new Audio();
 let trRequestId = 0;
@@ -3198,6 +3264,20 @@ async function speakTranslation(text, useCache, requestId = trRequestId) {
   }
 }
 
+// Flagg-knappen i Oversetter-panelet gjenbrukes for hver nye
+// oversettelse (raden bygges bare en gang, se
+// trAudioControls.appendChild lenger ned) -- saa den maa nullstilles
+// hver gang en ny oversettelse kommer inn, ellers ville den staa fast
+// paa "sendt" fra forrige, helt andre tekst.
+function resetTrFlagButton() {
+  const flagBtn = trAudioControls.querySelector('.flag-btn');
+  if (!flagBtn) return;
+  delete flagBtn.dataset.sent;
+  flagBtn.disabled = false;
+  flagBtn.textContent = '🚩';
+  flagBtn.title = FLAG_TITLES[chatLang];
+}
+
 async function doTranslate() {
   const text = trInput.value.trim();
   if (!text) return;
@@ -3234,6 +3314,9 @@ async function doTranslate() {
     trOutput.textContent = '';
     appendGlossableText(trOutput, result.translated);
     trLastText = result.translated;
+    trLastSourceText = text;
+    trLastSourceLang = result.detected_lang || chatLang;
+    resetTrFlagButton();
     trAudioControls.hidden = false;
     speakTranslation(trLastText, false, requestId);
   } catch (e) {
@@ -3270,7 +3353,11 @@ trOutput.addEventListener('click', () => {
   speakTranslation(trLastText, true);
 });
 
-trAudioControls.appendChild(createAudioControls(() => speakTranslation(trLastText, true)));
+trAudioControls.appendChild(createAudioControls(() => speakTranslation(trLastText, true), () => ({
+  source_text: trLastSourceText,
+  source_lang: trLastSourceLang,
+  shown_translation: trLastText
+})));
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
