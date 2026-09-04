@@ -320,6 +320,23 @@ dictionary.py -- ingen maskinoversettelse er involvert, kun de samme
 verifiserte kildene som Ordtrening og Grammatikk allerede bruker.
 
 
+Fremgang -- se hvor langt du har kommet
+=========================================
+
+Sjuende knapp i headeren ("Fremgang") er en ren lesevisning over
+fremgangen din i Ordtrening: hvor mange av kortene i kortstokken du har
+ovd minst en gang, en grov nytt/under innlæring/godt lært-fordeling
+(basert paa SM-2-intervallet -- 21+ dager regnes som godt lært), en
+fremgangslinje per kategori, og en liten kalender over de siste 28
+dagene som viser hvilke dager du har ovd.
+
+Alt er utledet av det appen allerede lagrer i nettleseren for
+Ordtrening (repetisjons-planen og ovingsloggen) -- ingen ny server-
+tilstand, og ingenting sendes noe sted. Visningen er derfor trygg aa
+apne selv om du aldri har ovd: den viser da bare at ingenting er ovd
+enna.
+
+
 Samtalen huskes, og du far en ovingsrekke
 ==========================================
 
