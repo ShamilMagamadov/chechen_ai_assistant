@@ -75,6 +75,7 @@ except ImportError:
 # Lokale moduler (ligger ved siden av denne filen), saa de staar utenfor
 # try-blokken over -- den handler om manglende pip-pakker.
 import deck
+import dictionary
 import glossary
 import grammar
 
@@ -514,6 +515,15 @@ def flag_translation():
         })
 
     return jsonify({"ok": True})
+
+
+@app.route("/dictionary")
+def dictionary_route():
+    """Ordbok-visningen (issue #26): de kombinerte, verifiserte oppforingene
+    fra kortstokken og ordlisten, samlet ett sted brukeren kan bla og soeke
+    i pa egen haand. Statisk innhold, samme monster som /deck og
+    /grammar."""
+    return jsonify({"entries": dictionary.ENTRIES})
 
 
 @app.route("/grammar")
