@@ -1,0 +1,51 @@
+{
+  "topics": [
+    {
+      "id": "noun-cases-overview",
+      "title": { "no": "Kasussystemet", "en": "The case system" },
+      "explanation": {
+        "no": "Tsjetsjensk har hele 8 grammatiske kasus (norsk har ingen substantivkasus i det hele tatt). Et substantivs grunnform -- den du finner i ordboka -- kalles absolutiv, og brukes blant annet som subjekt i enkle setninger. Endelsen endrer seg avhengig av hvilken rolle ordet har i setningen, se de andre kasus-emnene.",
+        "en": "Chechen has eight grammatical cases (Norwegian and English have none for nouns). A noun's basic dictionary form -- the one you'd look up -- is called the absolutive, used as the subject of simple sentences among other roles. The ending changes depending on the word's role in the sentence, see the other case topics."
+      },
+      "examples": [
+        { "che": "Хи", "no": "vann", "en": "water", "note": { "no": "grunnform (absolutiv)", "en": "base form (absolutive)" } },
+        { "che": "Бепиг", "no": "brød", "en": "bread", "note": { "no": "grunnform (absolutiv)", "en": "base form (absolutive)" } },
+        { "che": "ЦӀа", "no": "hus", "en": "house", "note": { "no": "grunnform (absolutiv)", "en": "base form (absolutive)" } }
+      ]
+    },
+    {
+      "id": "ergative-alignment",
+      "title": { "no": "Ergativitet", "en": "Ergativity" },
+      "explanation": {
+        "no": "Tsjetsjensk er et «ergativt» språk: subjektet i en setning med et transitivt verb (et verb med objekt, som «jeg ser deg») får en egen ergativ-endelse, ulik grunnformen -- mens subjektet i en setning UTEN objekt (som «jeg kommer») står i grunnformen (absolutiv), akkurat som objektet i den transitive setningen. Dette er en helt annen logikk enn norsk og engelsk, der subjektet alltid ser likt ut uansett verb.",
+        "en": "Chechen is an «ergative» language: the subject of a sentence with a transitive verb (one that takes an object, like «I see you») gets its own ergative ending, different from the base form -- while the subject of a sentence WITHOUT an object (like «I am coming») stays in the base form (absolutive), the same form the object of a transitive sentence would use. This is a very different logic from Norwegian and English, where the subject always looks the same regardless of the verb."
+      },
+      "examples": [
+        { "che": "Со", "no": "jeg", "en": "I", "note": { "no": "grunnform (absolutiv) -- brukes bl.a. som subjekt uten objekt", "en": "base form (absolutive) -- used e.g. as the subject with no object" } }
+      ]
+    },
+    {
+      "id": "genitive-case",
+      "title": { "no": "Genitiv (eiendom og sammensetninger)", "en": "Genitive (possession and compounds)" },
+      "explanation": {
+        "no": "Genitiv-kasus viser eierskap eller tilhørighet, omtrent som -s i norsk «landets språk». I tsjetsjensk står genitivformen vanligvis FØR substantivet den beskriver. Et godt eksempel er selve navnet på det tsjetsjenske språket.",
+        "en": "The genitive case shows ownership or association, similar to English possessive -'s. In Chechen, the genitive form usually comes BEFORE the noun it describes. A good example is the name of the Chechen language itself."
+      },
+      "examples": [
+        { "che": "Нохчийн мотт", "no": "tsjetsjensk språk", "en": "Chechen language", "note": { "no": "«нохчийн» (genitiv av tsjetsjener) + «мотт» (tunge/språk) = bokstavelig «tsjetsjenernes tunge»", "en": "«нохчийн» (genitive of 'Chechens') + «мотт» (tongue/language) = literally 'the Chechens' tongue'" } }
+      ]
+    },
+    {
+      "id": "dative-case-pronouns",
+      "title": { "no": "Dativ: pronomen som mottaker", "en": "Dative: pronouns as recipients" },
+      "explanation": {
+        "no": "Dativ-kasus markerer hvem noe blir gjort til eller gitt til -- omtrent som norsk «til deg». Se hvordan pronomenet «du» endrer form fra grunnformen «хьо» til den dativ-bøyde formen «хьоьга» («til deg») i en vanlig hilsen.",
+        "en": "The dative case marks who something is done to or given to -- similar to English 'to you'. Notice how the pronoun 'you' changes from its base form 'хьо' to the dative-inflected form 'хьоьга' ('to you') in a common greeting."
+      },
+      "examples": [
+        { "che": "Хьо", "no": "du", "en": "you", "note": { "no": "grunnform (absolutiv)", "en": "base form (absolutive)" } },
+        { "che": "Маршалла ду хьоьга", "no": "hei (bokstavelig «fred være til deg»)", "en": "hello (lit. 'peace be to you')", "note": { "no": "«хьоьга» er dativformen av «хьо» (du) → «til deg»", "en": "'хьоьга' is the dative form of 'хьо' (you) → 'to you'" } }
+      ]
+    }
+  ]
+}

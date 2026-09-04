@@ -635,8 +635,78 @@
   .wrap.practice-mode .word-of-day,
   .wrap.dictation-mode #messages,
   .wrap.dictation-mode .input-row,
-  .wrap.dictation-mode .word-of-day {
+  .wrap.dictation-mode .word-of-day,
+  .wrap.grammar-mode #messages,
+  .wrap.grammar-mode .input-row,
+  .wrap.grammar-mode .word-of-day {
     display: none;
+  }
+  /* Grammatikk (issue #13): en liste av emner (ikke ett kort av gangen
+     som Ordtrening), siden dette er lesestoff, ikke aktiv drilling. */
+  .grammar-view {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .grammar-view[hidden] {
+    display: none;
+  }
+  .grammar-topic {
+    width: 100%;
+    max-width: 560px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
+  }
+  .grammar-title {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .grammar-explanation {
+    margin: 0 0 14px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .grammar-example {
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+    margin-top: 12px;
+  }
+  .grammar-example:first-of-type {
+    border-top: none;
+    padding-top: 0;
+    margin-top: 0;
+  }
+  .grammar-example-che {
+    font-size: 18px;
+    margin: 0;
+  }
+  .grammar-example .audio-controls {
+    margin-top: 8px;
+  }
+  .grammar-example-gloss {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .grammar-example-note {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-style: italic;
+  }
+  .grammar-status {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
   }
   /* Diktat: samme kort-utseende som Ordtrening (.practice-card), pluss et
      skrivefelt og en resultatvisning med ord-for-ord fasit. */
@@ -795,8 +865,8 @@
     .mode-btn {
       flex: 1;
       min-width: 0;
-      /* Fire knapper skal ligge ved siden av hverandre paa en telefon uten
-         aa skyve flagg- og papirkurv-knappen ut av headeren. */
+      /* Modusknappene skal ligge ved siden av hverandre paa en telefon
+         uten aa skyve flagg- og papirkurv-knappen ut av headeren. */
       font-size: 11px;
       padding: 8px 2px;
       white-space: nowrap;
@@ -847,6 +917,7 @@
           <button class="mode-btn" id="mode-translate-btn" type="button">Oversetter</button>
           <button class="mode-btn" id="mode-practice-btn" type="button">Ordtrening</button>
           <button class="mode-btn" id="mode-dictation-btn" type="button">Diktat</button>
+          <button class="mode-btn" id="mode-grammar-btn" type="button">Grammatikk</button>
         </div>
         <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
@@ -892,6 +963,9 @@
       </div>
       <p class="practice-status" id="dictation-status"></p>
     </div>
+    <div class="grammar-view" id="grammar-view" hidden>
+      <p class="grammar-status" id="grammar-status"></p>
+    </div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
       <textarea id="input" placeholder="Si hei til den tsjetsjenske assistenten..."></textarea>
@@ -925,6 +999,7 @@ const modeAssistantBtn = document.getElementById('mode-assistant-btn');
 const modeTranslateBtn = document.getElementById('mode-translate-btn');
 const modePracticeBtn = document.getElementById('mode-practice-btn');
 const modeDictationBtn = document.getElementById('mode-dictation-btn');
+const modeGrammarBtn = document.getElementById('mode-grammar-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
 const scriptToggleBtn = document.getElementById('script-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
@@ -2305,6 +2380,107 @@ function openDictation() {
   saveChat();
 }
 
+// Grammatikk (issue #13): statisk grammatikkreferanse, hentet en gang fra
+// /grammar og rendret paa nytt naar sprak/skrift byttes -- helt lesestoff,
+// ingen egen tilstand aa lagre i localStorage.
+const grammarView = document.getElementById('grammar-view');
+const grammarStatus = document.getElementById('grammar-status');
+let grammarTopics = [];
+let grammarLoaded = false;
+
+const GRAMMAR_LOADING = { no: 'Laster grammatikk...', en: 'Loading grammar...' };
+const GRAMMAR_EMPTY = { no: 'Ingen grammatikkemner tilgjengelig.', en: 'No grammar topics available.' };
+
+function isGrammarTopic(t) {
+  return t && typeof t.id === 'string' &&
+    t.title && typeof t.title[chatLang] === 'string' &&
+    t.explanation && typeof t.explanation[chatLang] === 'string' &&
+    Array.isArray(t.examples) && t.examples.length > 0;
+}
+
+function renderGrammar() {
+  grammarView.querySelectorAll('.grammar-topic').forEach((el) => el.remove());
+
+  if (!grammarLoaded) {
+    grammarStatus.textContent = GRAMMAR_LOADING[chatLang];
+    return;
+  }
+  const topics = grammarTopics.filter(isGrammarTopic);
+  if (!topics.length) {
+    grammarStatus.textContent = GRAMMAR_EMPTY[chatLang];
+    return;
+  }
+  grammarStatus.textContent = '';
+
+  topics.forEach((topic) => {
+    const card = document.createElement('div');
+    card.className = 'grammar-topic';
+
+    const title = document.createElement('h3');
+    title.className = 'grammar-title';
+    title.textContent = topic.title[chatLang];
+    card.appendChild(title);
+
+    const explanation = document.createElement('p');
+    explanation.className = 'grammar-explanation';
+    explanation.textContent = topic.explanation[chatLang];
+    card.appendChild(explanation);
+
+    topic.examples.forEach((example) => {
+      const row = document.createElement('div');
+      row.className = 'grammar-example';
+
+      const che = document.createElement('p');
+      che.className = 'grammar-example-che che-text';
+      appendGlossableText(che, example.che);
+      row.appendChild(che);
+
+      row.appendChild(createAudioControls(() => speak(example.che, row)));
+
+      const gloss = document.createElement('p');
+      gloss.className = 'grammar-example-gloss';
+      gloss.textContent = example[chatLang];
+      row.appendChild(gloss);
+
+      if (example.note && typeof example.note[chatLang] === 'string') {
+        const note = document.createElement('p');
+        note.className = 'grammar-example-note';
+        note.textContent = example.note[chatLang];
+        row.appendChild(note);
+      }
+
+      card.appendChild(row);
+    });
+
+    grammarView.appendChild(card);
+  });
+}
+
+async function loadGrammar() {
+  try {
+    const response = await fetch('/grammar');
+    const result = await response.json();
+    grammarTopics = Array.isArray(result.topics) ? result.topics : [];
+  } catch (e) {
+    grammarTopics = []; // uten innhold sier modusen bare fra at den er tom
+  }
+  grammarLoaded = true;
+  if (chatMode === 'grammar') renderGrammar();
+}
+
+function openGrammar() {
+  stopVoiceMode();
+  clearError();
+  setChatMode('grammar');
+  if (grammarLoaded) {
+    renderGrammar();
+  } else {
+    renderGrammar(); // viser "laster..."
+    loadGrammar();
+  }
+  saveChat();
+}
+
 function updatePlaceholder() {
   // Ordtrening har ikke noe skrivefelt.
   const placeholder = PLACEHOLDERS[chatMode];
@@ -2317,6 +2493,7 @@ function setChatMode(mode) {
   modeTranslateBtn.classList.toggle('active', mode === 'translate');
   modePracticeBtn.classList.toggle('active', mode === 'practice');
   modeDictationBtn.classList.toggle('active', mode === 'dictation');
+  modeGrammarBtn.classList.toggle('active', mode === 'grammar');
   // Paa mobil er den separate Oversetter-panelen redundant i de andre
   // modusene (chatten har sin egen Oversetter-modus, og ordtreningen/
   // diktaten trenger plassen) -- skjul den der. Paavirker ikke desktop,
@@ -2325,8 +2502,10 @@ function setChatMode(mode) {
   wrapEl.classList.toggle('mobile-full', mode !== 'translate');
   wrapEl.classList.toggle('practice-mode', mode === 'practice');
   wrapEl.classList.toggle('dictation-mode', mode === 'dictation');
+  wrapEl.classList.toggle('grammar-mode', mode === 'grammar');
   practiceView.hidden = mode !== 'practice';
   dictationView.hidden = mode !== 'dictation';
+  grammarView.hidden = mode !== 'grammar';
   updatePlaceholder();
 }
 
@@ -2346,6 +2525,7 @@ function setChatLang(lang) {
   applyDictationLabels();
   applyWodLabels();
   refreshCharHelpers();
+  if (grammarLoaded) renderGrammar();
 }
 
 setChatLang('no');
@@ -2358,6 +2538,7 @@ modeAssistantBtn.addEventListener('click', () => { setChatMode('assistant'); sav
 modeTranslateBtn.addEventListener('click', () => { setChatMode('translate'); saveChat(); });
 modePracticeBtn.addEventListener('click', openPractice);
 modeDictationBtn.addEventListener('click', openDictation);
+modeGrammarBtn.addEventListener('click', openGrammar);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();

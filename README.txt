@@ -226,6 +226,53 @@ tsjetsjensktalende og ser en feil, eller vil utvide kortstokken: rett
 i deck.json og send en pull request, akkurat som med ordlisten.
 
 
+Grammatikk -- kort referanse for kasus og ergativitet
+======================================================
+
+Femte knapp i headeren ("Grammatikk") er en liten, statisk
+grammatikkreferanse: noen faa emner om det tsjetsjenske kasussystemet
+og ergativitet, hvert med en kort forklaring og eksempelfraser du kan
+trykke paa for aa hore. Ment som en innfoering, ikke en fullstendig
+grammatikkbok.
+
+Emnene ligger i grammar.json ved siden av chat_app.py. Aa rette eller
+utvide dem krever ingen kodeendring:
+
+    {
+      "topics": [
+        {
+          "id": "genitive-case",
+          "title": { "no": "<tittel paa norsk>", "en": "<tittel paa engelsk>" },
+          "explanation": { "no": "<forklaring paa norsk>", "en": "<forklaring paa engelsk>" },
+          "examples": [
+            {
+              "che": "<tsjetsjensk>",
+              "no": "<norsk>",
+              "en": "<engelsk>",
+              "note": { "no": "<valgfri merknad>", "en": "<optional note>" }
+            }
+          ]
+        }
+      ]
+    }
+
+  - "id" maa vaere unik. Emner uten gyldig tittel/forklaring paa begge
+    spraak, eller uten minst ett gyldig eksempel, hoppes over (serveren
+    sier fra i terminalen).
+  - "note" per eksempel er valgfritt og vises som en liten kursiv
+    merknad, nyttig for aa peke ut akkurat hvilken endelse/ord
+    eksempelet illustrerer.
+  - Endringer leses inn naar appen starter, saa start den paa nytt
+    etterpaa.
+
+Akkurat som deck.json er eksemplene hentet fra de samme verifiserte
+oversettelsene som glossary.json, ikke fra maskinoversettelse eller
+oppdiktede boyningsformer -- en feil grammatikkforklaring er verre enn
+ingen. Er du tsjetsjensktalende og ser en feil, eller vil utvide
+referansen med flere emner: rett i grammar.json og send en pull
+request, akkurat som med ordlisten og kortstokken.
+
+
 Samtalen huskes, og du far en ovingsrekke
 ==========================================
 
