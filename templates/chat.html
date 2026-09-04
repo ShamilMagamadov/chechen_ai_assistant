@@ -649,7 +649,10 @@
   .wrap.grammar-mode .word-of-day,
   .wrap.dictionary-mode #messages,
   .wrap.dictionary-mode .input-row,
-  .wrap.dictionary-mode .word-of-day {
+  .wrap.dictionary-mode .word-of-day,
+  .wrap.progress-mode #messages,
+  .wrap.progress-mode .input-row,
+  .wrap.progress-mode .word-of-day {
     display: none;
   }
   /* Grammatikk (issue #13): en liste av emner (ikke ett kort av gangen
@@ -791,6 +794,60 @@
     margin: 8px 0 0;
     font-size: 14px;
     color: var(--text-muted);
+  }
+  /* Fremgang (issue #39): rent lesevisning over data appen allerede har i
+     localStorage (SM-2-planen og ovingsloggen) -- ingen ny server-tilstand,
+     bare aggregering/rendring. Kortene gjenbruker .grammar-topic-utseendet
+     (klassen selv er ny, men de samme visuelle egenskapene). */
+  .progress-card {
+    width: 100%;
+    max-width: 560px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 2px rgba(43, 36, 32, 0.05);
+  }
+  .progress-stat-row {
+    margin: 0 0 6px;
+    font-size: 14px;
+  }
+  .progress-stat-row:last-child {
+    margin-bottom: 0;
+  }
+  .progress-bar-track {
+    margin-top: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bg);
+    overflow: hidden;
+  }
+  .progress-bar-fill {
+    height: 100%;
+    background: var(--primary);
+    border-radius: 4px;
+  }
+  .progress-category-row {
+    margin-bottom: 12px;
+  }
+  .progress-category-row:last-child {
+    margin-bottom: 0;
+  }
+  .progress-streak-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 4px;
+    margin-top: 10px;
+  }
+  .progress-streak-day {
+    aspect-ratio: 1;
+    border-radius: 4px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+  }
+  .progress-streak-day.active {
+    background: var(--primary);
+    border-color: var(--primary);
   }
   /* Diktat: samme kort-utseende som Ordtrening (.practice-card), pluss et
      skrivefelt og en resultatvisning med ord-for-ord fasit. */
@@ -1003,6 +1060,7 @@
           <button class="mode-btn" id="mode-dictation-btn" type="button">Diktat</button>
           <button class="mode-btn" id="mode-grammar-btn" type="button">Grammatikk</button>
           <button class="mode-btn" id="mode-dictionary-btn" type="button">Ordbok</button>
+          <button class="mode-btn" id="mode-progress-btn" type="button">Fremgang</button>
         </div>
         <button class="script-toggle-btn" id="script-toggle-btn" type="button">Aa</button>
         <button class="lang-flag-btn" id="lang-toggle-btn" type="button" title="Bytt til engelsk"></button>
@@ -1059,6 +1117,10 @@
       <p class="grammar-status" id="dictionary-status"></p>
       <div id="dictionary-list"></div>
     </div>
+    <div class="grammar-view" id="progress-view" hidden>
+      <p class="grammar-status" id="progress-status"></p>
+      <div id="progress-list"></div>
+    </div>
     <div class="error" id="error-box" style="display:none;"></div>
     <div class="input-row">
       <textarea id="input" placeholder="Si hei til den tsjetsjenske assistenten..."></textarea>
@@ -1094,6 +1156,7 @@ const modePracticeBtn = document.getElementById('mode-practice-btn');
 const modeDictationBtn = document.getElementById('mode-dictation-btn');
 const modeGrammarBtn = document.getElementById('mode-grammar-btn');
 const modeDictionaryBtn = document.getElementById('mode-dictionary-btn');
+const modeProgressBtn = document.getElementById('mode-progress-btn');
 const langToggleBtn = document.getElementById('lang-toggle-btn');
 const scriptToggleBtn = document.getElementById('script-toggle-btn');
 const subtitleEl = document.getElementById('subtitle-text');
@@ -2355,6 +2418,7 @@ async function loadDeck() {
   renderWordOfDay();
   if (chatMode === 'practice') startPracticeSession();
   if (chatMode === 'dictation') startDictationSession();
+  if (chatMode === 'progress') renderProgress();
 }
 
 const DICTATION_SUBMIT_LABELS = { no: 'Sjekk', en: 'Check' };
@@ -2782,6 +2846,171 @@ dictionaryCategorySelect.addEventListener('change', () => {
   renderDictionary();
 });
 
+// Fremgang (issue #39): et rent lesevisning over data appen allerede
+// sparer i localStorage -- SM-2-planen fra Ordtrening (srsState) og
+// ovingsloggen (loadPracticeDays). Ingen ny server-tilstand og ingen
+// egen lagring for selve visningen -- alt regnes ut paa nytt hver gang
+// modusen aapnes eller sprak byttes.
+const progressView = document.getElementById('progress-view');
+const progressStatus = document.getElementById('progress-status');
+const progressList = document.getElementById('progress-list');
+
+const PROGRESS_LOADING = { no: 'Laster fremgang...', en: 'Loading progress...' };
+const PROGRESS_EMPTY = { no: 'Ingen kortstokk tilgjengelig.', en: 'No deck available.' };
+// Samme terskel som Anki bruker for "moden": et kort med 21+ dagers
+// intervall sitter godt nok til sjelden aa trenge repetisjon.
+const PROGRESS_MATURE_DAYS = 21;
+const PROGRESS_STREAK_DAYS = 28;
+
+const PROGRESS_TITLES = {
+  summary: { no: 'Oversikt', en: 'Overview' },
+  breakdown: { no: 'Nytt / under innlæring / godt lært', en: 'New / learning / mature' },
+  categories: { no: 'Fremgang per kategori', en: 'Progress by category' },
+  streak: { no: 'Siste ' + PROGRESS_STREAK_DAYS + ' dager', en: 'Last ' + PROGRESS_STREAK_DAYS + ' days' }
+};
+
+const PROGRESS_PRACTICED_LABEL = {
+  no: (n, total) => n + ' av ' + total + ' kort øvd',
+  en: (n, total) => n + ' of ' + total + ' cards practiced'
+};
+const PROGRESS_BREAKDOWN_LABELS = {
+  isNew: { no: 'Nytt', en: 'New' },
+  learning: { no: 'Under innlæring', en: 'Learning' },
+  mature: { no: 'Godt lært', en: 'Mature' }
+};
+const PROGRESS_STREAK_LABEL = {
+  no: (n) => n + (n === 1 ? ' dag på rad' : ' dager på rad'),
+  en: (n) => n + (n === 1 ? ' day' : ' days') + ' in a row'
+};
+const PROGRESS_NO_STREAK = { no: 'Ingen aktiv rekke ennå.', en: 'No active streak yet.' };
+
+// Nytt/under innlæring/godt lært deler HELE kortstokken (ikke bare det som
+// er ovd), saa "praktisert"-tallet over stemmer overens med denne --
+// praktisert = learning + mature.
+function progressCardStats() {
+  let isNew = 0, learning = 0, mature = 0;
+  deckCards.forEach((card) => {
+    const state = srsState[card.id];
+    if (!state) {
+      isNew++;
+    } else if (state.interval >= PROGRESS_MATURE_DAYS) {
+      mature++;
+    } else {
+      learning++;
+    }
+  });
+  return { total: deckCards.length, isNew, learning, mature, practiced: learning + mature };
+}
+
+function progressCategoryStats() {
+  return availableTopics().map((category) => {
+    const cards = deckCards.filter((card) => card.category === category);
+    const practiced = cards.filter((card) => !!srsState[card.id]).length;
+    return { category, practiced, total: cards.length };
+  });
+}
+
+function createProgressCard(titleKey) {
+  const card = document.createElement('div');
+  card.className = 'progress-card';
+  const title = document.createElement('h3');
+  title.className = 'grammar-title';
+  title.textContent = PROGRESS_TITLES[titleKey][chatLang];
+  card.appendChild(title);
+  return card;
+}
+
+function appendProgressBar(container, fraction) {
+  const track = document.createElement('div');
+  track.className = 'progress-bar-track';
+  const fill = document.createElement('div');
+  fill.className = 'progress-bar-fill';
+  fill.style.width = Math.round(Math.max(0, Math.min(1, fraction)) * 100) + '%';
+  track.appendChild(fill);
+  container.appendChild(track);
+}
+
+function renderProgress() {
+  progressList.innerHTML = '';
+
+  if (!deckLoaded) {
+    progressStatus.textContent = PROGRESS_LOADING[chatLang];
+    return;
+  }
+  if (!deckCards.length) {
+    progressStatus.textContent = PROGRESS_EMPTY[chatLang];
+    return;
+  }
+  progressStatus.textContent = '';
+
+  const stats = progressCardStats();
+
+  const summaryCard = createProgressCard('summary');
+  const summaryText = document.createElement('p');
+  summaryText.className = 'grammar-explanation';
+  summaryText.textContent = PROGRESS_PRACTICED_LABEL[chatLang](stats.practiced, stats.total);
+  summaryCard.appendChild(summaryText);
+  appendProgressBar(summaryCard, stats.total ? stats.practiced / stats.total : 0);
+  progressList.appendChild(summaryCard);
+
+  const breakdownCard = createProgressCard('breakdown');
+  ['isNew', 'learning', 'mature'].forEach((key) => {
+    const row = document.createElement('p');
+    row.className = 'progress-stat-row';
+    row.textContent = PROGRESS_BREAKDOWN_LABELS[key][chatLang] + ': ' + stats[key];
+    breakdownCard.appendChild(row);
+  });
+  progressList.appendChild(breakdownCard);
+
+  const categories = progressCategoryStats();
+  if (categories.length) {
+    const categoryCard = createProgressCard('categories');
+    categories.forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = 'progress-category-row';
+      const label = document.createElement('p');
+      label.className = 'progress-stat-row';
+      label.textContent = categoryLabel(entry.category) + ': ' + entry.practiced + '/' + entry.total;
+      row.appendChild(label);
+      appendProgressBar(row, entry.total ? entry.practiced / entry.total : 0);
+      categoryCard.appendChild(row);
+    });
+    progressList.appendChild(categoryCard);
+  }
+
+  const streakCard = createProgressCard('streak');
+  const days = loadPracticeDays();
+  const practicedSet = new Set(days);
+  const streak = currentStreak(days);
+  const streakText = document.createElement('p');
+  streakText.className = 'grammar-explanation';
+  streakText.textContent = streak ? PROGRESS_STREAK_LABEL[chatLang](streak) : PROGRESS_NO_STREAK[chatLang];
+  streakCard.appendChild(streakText);
+
+  const grid = document.createElement('div');
+  grid.className = 'progress-streak-grid';
+  const today = new Date();
+  for (let i = PROGRESS_STREAK_DAYS - 1; i >= 0; i--) {
+    const day = new Date(today);
+    day.setDate(day.getDate() - i);
+    const key = dateKey(day);
+    const cell = document.createElement('div');
+    cell.className = 'progress-streak-day' + (practicedSet.has(key) ? ' active' : '');
+    cell.title = key;
+    grid.appendChild(cell);
+  }
+  streakCard.appendChild(grid);
+  progressList.appendChild(streakCard);
+}
+
+function openProgress() {
+  stopVoiceMode();
+  clearError();
+  setChatMode('progress');
+  renderProgress();
+  saveChat();
+}
+
 function updatePlaceholder() {
   // Ordtrening har ikke noe skrivefelt.
   const placeholder = PLACEHOLDERS[chatMode];
@@ -2796,6 +3025,7 @@ function setChatMode(mode) {
   modeDictationBtn.classList.toggle('active', mode === 'dictation');
   modeGrammarBtn.classList.toggle('active', mode === 'grammar');
   modeDictionaryBtn.classList.toggle('active', mode === 'dictionary');
+  modeProgressBtn.classList.toggle('active', mode === 'progress');
   // Paa mobil er den separate Oversetter-panelen redundant i de andre
   // modusene (chatten har sin egen Oversetter-modus, og ordtreningen/
   // diktaten trenger plassen) -- skjul den der. Paavirker ikke desktop,
@@ -2806,10 +3036,12 @@ function setChatMode(mode) {
   wrapEl.classList.toggle('dictation-mode', mode === 'dictation');
   wrapEl.classList.toggle('grammar-mode', mode === 'grammar');
   wrapEl.classList.toggle('dictionary-mode', mode === 'dictionary');
+  wrapEl.classList.toggle('progress-mode', mode === 'progress');
   practiceView.hidden = mode !== 'practice';
   dictationView.hidden = mode !== 'dictation';
   grammarView.hidden = mode !== 'grammar';
   dictionaryView.hidden = mode !== 'dictionary';
+  progressView.hidden = mode !== 'progress';
   updatePlaceholder();
 }
 
@@ -2831,6 +3063,7 @@ function setChatLang(lang) {
   refreshCharHelpers();
   applyDictionaryLabels();
   if (grammarLoaded) renderGrammar();
+  if (chatMode === 'progress') renderProgress();
 }
 
 setChatLang('no');
@@ -2845,6 +3078,7 @@ modePracticeBtn.addEventListener('click', openPractice);
 modeDictationBtn.addEventListener('click', openDictation);
 modeGrammarBtn.addEventListener('click', openGrammar);
 modeDictionaryBtn.addEventListener('click', openDictionary);
+modeProgressBtn.addEventListener('click', openProgress);
 langToggleBtn.addEventListener('click', () => {
   setChatLang(chatLang === 'no' ? 'en' : 'no');
   saveChat();
