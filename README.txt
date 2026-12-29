@@ -1,282 +1,280 @@
-Chat-assistent (chat_app.py) -- helt gratis
-=============================================
+Chat assistant (chat_app.py) -- completely free
+===============================================
 
-En chat der en lokal LLM (via Ollama)
-svarer, svaret oversettes automatisk til tsjetsjensk (samme
-Google-motor som Watu bruker under panseret), og du kan trykke paa en
-lydknapp for aa hore svaret pa tsjetsjensk med samme lokale
-TTS-modell. Alt kjorer lokalt og er gratis, ingen API-nokler trengs.
+A chat where a local LLM (via Ollama)
+replies, the reply is automatically translated into Chechen (the same
+Google engine that Watu uses under the hood), and you can press an
+audio button to hear the reply in Chechen with the same local
+TTS model. Everything runs locally and is free, no API keys needed.
 
-Forutsetninger:
-    1. Installer Ollama: https://ollama.com/download
-    2. Last ned en modell, f.eks.:
+Prerequisites:
+    1. Install Ollama: https://ollama.com/download
+    2. Download a model, e.g.:
         ollama pull llama3.1
-    3. Sorg for at Ollama kjorer i bakgrunnen (starter vanligvis
-       automatisk etter installasjon).
+    3. Make sure Ollama is running in the background (it usually starts
+       automatically after installation).
 
-Kjoring:
+Running:
     python chat_app.py
 
-    Valgfritt: bruk en annen Ollama-modell enn standard (llama3.1):
+    Optional: use a different Ollama model than the default (llama3.1):
         macOS/Linux:  export OLLAMA_MODEL=mistral
         Windows (PowerShell): $env:OLLAMA_MODEL="mistral"
 
-Aapne deretter http://127.0.0.1:5000 i nettleseren.
+Then open http://127.0.0.1:5000 in the browser.
 
-Tips om modellvalg: kvaliteten pa norsk tekst varierer mellom
-Ollama-modeller siden de fleste er trent mest pa engelsk. llama3.1
-og mistral haandterer norsk grei nok for en test; storre modeller
-(hvis du har nok RAM/VRAM) gir vanligvis bedre norsk.
+Tips on choosing a model: the quality of Norwegian text varies between
+Ollama models, since most are trained mainly on English. llama3.1
+and mistral handle Norwegian well enough for a test; larger models
+(if you have enough RAM/VRAM) usually give better Norwegian.
 
 
-Ordliste -- rett opp vanlige feiloversettelser
-===============================================
+Glossary -- fix common mistranslations
+======================================
 
-Tsjetsjensk er et lavressurssprak for maskinoversettelse, saa Google sin
-motor bommer oftere paa vanlige ord og faste uttrykk enn den gjor for
-storre sprak. Derfor har appen en liten, handplukket ordliste i
-glossary.json som sjekkes FOR Google spors: staar teksten der, brukes
-den verifiserte oversettelsen direkte (og nettverkskallet droppes).
-Alt annet oversettes akkurat som for.
+Chechen is a low-resource language for machine translation, so Google's
+engine misses more often on common words and fixed expressions than it
+does for larger languages. The app therefore has a small, hand-picked
+glossary in glossary.json which is checked BEFORE Google is asked: if the
+text is there, the verified translation is used directly (and the network
+call is skipped). Everything else is translated as before.
 
-Ordlisten gjelder baade Oversetter-panelet og de tsjetsjenske svarene i
-chat-assistenten.
+The glossary applies to both the Translator panel and the Chechen replies
+in the chat assistant.
 
-Slik legger du til eller retter en oppforing -- det krever ingen
-kodeendring, bare en endring i glossary.json:
+This is how you add or correct an entry -- it requires no code change,
+only a change in glossary.json:
 
     {
       "no": {
-        "takk": "<verifisert tsjetsjensk oversettelse>",
+        "takk": "<verified Chechen translation>",
         ...
       },
       "en": {
-        "thank you": "<verifisert tsjetsjensk oversettelse>",
+        "thank you": "<verified Chechen translation>",
         ...
       }
     }
 
-  - Toppnivaa-noklene er kildespraket ("no" for norsk, "en" for
-    engelsk), akkurat som sprakbryteren i headeren. Kun det spraket du
-    har valgt der slaas opp -- ellers ville engelsk "fire" truffet den
-    norske oppforingen for tallet fire.
-  - Nokkelen er kildeteksten, verdien er den tsjetsjenske
-    oversettelsen.
-  - Oppslaget er eksakt, men taaler store/smaa bokstaver og ekstra
-    mellomrom -- "  Takk  " treffer oppforingen "takk". Staar en
-    oppforing *inne i* en lengre setning ("Takk for hjelpen!") brukes
-    ogsaa den verifiserte oversettelsen for akkurat den biten, mens
-    resten av setningen oversettes med Google som for -- treffet maa
-    fortsatt vaere hele ord/fraser (saa "en" i "enkel" treffer ikke
-    oppforingen "en").
-  - Skriv noklene med liten forbokstav, saa er filen lett aa lese.
-  - Endringer leses inn naar appen starter, saa start den paa nytt
-    etterpaa.
+  - The top-level keys are the source language ("no" for Norwegian, "en"
+    for English), just like the language switch in the header. Only the
+    language you have selected there is looked up -- otherwise English
+    "fire" would have matched the Norwegian entry for the number four.
+  - The key is the source text, the value is the Chechen translation.
+  - The lookup is exact, but tolerates upper/lower case and extra
+    spaces -- "  Takk  " matches the entry "takk". If an entry appears
+    *inside* a longer sentence ("Takk for hjelpen!"), the verified
+    translation is also used for exactly that part, while the rest of the
+    sentence is translated with Google as before -- the match must still
+    be whole words/phrases (so "en" in "enkel" does not match the entry
+    "en").
+  - Write the keys with a lowercase first letter, so the file is easy to
+    read.
+  - Changes are loaded when the app starts, so restart it afterwards.
 
-Er du tsjetsjensktalende og ser en feil i en oppforing: rett den i
-glossary.json og send en pull request -- det er en ren datafil, saa det
-trengs ingen kjennskap til koden.
+If you speak Chechen and see an error in an entry: fix it in
+glossary.json and send a pull request -- it is a pure data file, so no
+knowledge of the code is needed.
 
 
-Meld fra om en oversettelse som ser feil ut
-============================================
+Report a translation that looks wrong
+=====================================
 
-En liten flagg-knapp (🚩) star ved siden av avspillingsknappene under
-tsjetsjensk tekst i samtalen og i Oversetter-panelet. Ordlisten
-(glossary.json) dekker bare fraser noen allerede har rettet -- resten
-gaar gjennom Google sin motor, som bommer oftere paa tsjetsjensk enn
-paa storre sprak. Knappen lar deg si fra om noe ser galt ut der og da,
-uten aa maatte finne/redigere glossary.json selv.
+A small flag button (⚑) sits next to the playback buttons under
+Chechen text in the conversation and in the Translator panel. The
+glossary (glossary.json) only covers phrases someone has already
+corrected -- the rest goes through Google's engine, which misses more
+often on Chechen than on larger languages. The button lets you report
+that something looks wrong there and then, without having to find/edit
+glossary.json yourself.
 
-Aa trykke paa knappen legger til en linje i flagged_translations.jsonl (en
-fil per linje, ikke en enkelt stor JSON-fil -- lett aa greppe/tail'e
-etter hvert som den vokser):
+Pressing the button adds a line to flagged_translations.jsonl (one file
+per line, not a single large JSON file -- easy to grep/tail as it grows):
 
     {"timestamp": "...", "source_text": "...", "source_lang": "no",
      "shown_translation": "...", "note": ""}
 
-Fila ligger ved siden av chat_app.py, opprettes automatisk ved forste
-flagg, og er lagt til .gitignore (samme som translate_cache.json) --
-den er lokal driftsdata, ikke noe som skal inn i repoet. En
-vedlikeholder gaar gjennom den innimellom og flytter reelle feil over
-til glossary.json/deck.json som en vanlig pull request.
+The file sits next to chat_app.py, is created automatically on the first
+flag, and has been added to .gitignore (same as translate_cache.json) --
+it is local operational data, not something that should go into the repo.
+A maintainer goes through it from time to time and moves real errors over
+to glossary.json/deck.json as a normal pull request.
 
-Flagging skjer i bakgrunnen og feiler stille: knappen viser en
-bekreftelse med en gang du trykker, uansett om selve nettverkskallet
-lykkes -- dette skal aldri kunne avbryte resten av appen.
+Flagging happens in the background and fails silently: the button shows a
+confirmation as soon as you press it, regardless of whether the network
+call itself succeeds -- this should never be able to interrupt the rest
+of the app.
 
 
-Snakk med assistenten (mikrofon)
-=================================
+Talk to the assistant (microphone)
+==================================
 
-Klikk mikrofon-ikonet ved siden av tekstfeltet for aa starte en
-samtale med stemmen -- si det du vil paa norsk, meldingen sendes
-automatisk, og naar svaret er lest opp paa tsjetsjensk begynner
-appen aa lytte igjen automatisk. Klikk mikrofonen igjen for aa
-avslutte samtalemodus.
+Click the microphone icon next to the text field to start a voice
+conversation -- say what you want in Norwegian, the message is sent
+automatically, and when the reply has been read aloud in Chechen the app
+automatically starts listening again. Click the microphone again to end
+conversation mode.
 
-I Chrome og Edge (desktop og Android) brukes nettleserens innebygde
-talegjenkjenning (Web Speech API) -- lynraskt, ingenting sendes til
-serveren for teksten er ferdig gjenkjent, og den stopper automatisk
-naar du slutter aa snakke.
+In Chrome and Edge (desktop and Android), the browser's built-in speech
+recognition (Web Speech API) is used -- lightning fast, nothing is sent
+to the server before the text is fully recognized, and it stops
+automatically when you stop speaking.
 
-Safari (inkludert iPhone/iPad) stotter ikke dette API-et i det hele
-tatt -- det er en begrensning i iOS/Safari selv, ikke noe appen kan
-fikse rundt paa klientsiden. Der bruker appen istedenfor en fallback:
-mikrofonen tar opp lyden din (MediaRecorder), sender den til
-serveren, som transkriberer den lokalt med Whisper (faster-whisper,
-helt gratis, ingen API-nokkel). Forste gang serveren starter lastes
-Whisper-modellen ned automatisk (som med de andre modellene).
+Safari (including iPhone/iPad) does not support this API at all -- it is
+a limitation in iOS/Safari itself, not something the app can work around
+on the client side. There the app uses a fallback instead: the microphone
+records your audio (MediaRecorder), sends it to the server, which
+transcribes it locally with Whisper (faster-whisper, completely free, no
+API key). The first time the server starts, the Whisper model is
+downloaded automatically (as with the other models).
 
-Paa Safari/iPhone stopper opptaket automatisk naar du slutter aa
-snakke (ca. 1,6 sekund stillhet), akkurat som i Chrome -- pluss et
-sikkerhetstak paa 20 sekund uansett. Du kan ogsaa trykke mikrofonen
-en gang til for aa avslutte tidligere hvis du vil. Naar svaret er
-lest opp, begynner appen aa ta opp igjen automatisk til neste runde.
-Trykk mikrofonen mens den venter (ikke tar opp) for aa avslutte
-samtalemodus helt.
+On Safari/iPhone, recording stops automatically when you stop speaking
+(about 1.6 seconds of silence), just like in Chrome -- plus a safety cap
+of 20 seconds regardless. You can also press the microphone once more to
+stop earlier if you like. When the reply has been read aloud, the app
+automatically starts recording again for the next round. Press the
+microphone while it is waiting (not recording) to end conversation mode
+completely.
 
-Talegjenkjenningen folger sprakbryteren (NO/EN-flagget) i headeren,
-i begge sporene.
+Speech recognition follows the language switch (NO/EN flag) in the
+header, in both paths.
 
-Talegjenkjenningen (Whisper) bruker GPU automatisk hvis den finner en
-brukbar NVIDIA-GPU paa maskinen som kjorer serveren -- da brukes
-"large-v3" (best kvalitet, fortsatt raskt). Uten GPU faller den
-automatisk tilbake til "small" paa CPU. Ingen konfigurasjon trengs,
-appen velger selv.
+Speech recognition (Whisper) uses the GPU automatically if it finds a
+usable NVIDIA GPU on the machine running the server -- then "large-v3"
+is used (best quality, still fast). Without a GPU it automatically falls
+back to "small" on CPU. No configuration needed, the app chooses by
+itself.
 
-For GPU-akselerasjon paa Windows trengs to ekstra, valgfrie pakker
-(kommentert ut i requirements.txt siden de er store nedlastinger og
-kun relevante med en NVIDIA-GPU):
+For GPU acceleration on Windows, two extra, optional packages are needed
+(commented out in requirements.txt since they are large downloads and
+only relevant with an NVIDIA GPU):
     pip install nvidia-cudnn-cu12 nvidia-cublas-cu12
 
-Valgfritt: overstyr hvilken Whisper-modellstorrelse som brukes
-(uansett GPU/CPU):
+Optional: override which Whisper model size is used (regardless of
+GPU/CPU):
     macOS/Linux:  export WHISPER_MODEL=medium
     Windows (PowerShell): $env:WHISPER_MODEL="medium"
 
 
-Trykk paa et ord for aa se hva det betyr
-=========================================
+Tap a word to see what it means
+===============================
 
-En hel setning pa tsjetsjensk sier lite om hvilket ord som er hvilket.
-Trykk derfor pa et enkelt ord i et svar (eller i oversettelsen i
-panelet), saa slaas akkurat det ordet opp for seg selv og vises i en
-liten boks ved siden av. Trykk utenfor, eller Escape, for aa lukke den.
+A whole sentence in Chechen says little about which word is which.
+So tap a single word in a reply (or in the translation in the panel),
+and exactly that word is looked up on its own and shown in a small box
+next to it. Tap outside, or press Escape, to close it.
 
-Oppslaget er en maskinoversettelse av ordet alene, uten setningen rundt,
-saa det er ment som en pekepinn -- ikke en ordbok. Boksen sier ogsaa fra
-om det. Det samme ordet slaas bare opp en gang; etterpa ligger svaret i
-minnet (bade i nettleseren og i serverens oversettelses-cache).
-
-
-Ov paa uttalen: hor det om igjen, og saktere
-=============================================
-
-Under hver tsjetsjensk tekst -- bade i chatten og i oversetter-panelet
--- ligger to knapper: en pil som spiller av lyden om igjen, og en
-skilpadde som spiller den av sakte (0,7x) saa du faar med deg de
-enkelte lydene.
-
-Sakte-valget gjelder hele appen og huskes til neste gang, saa ogsaa nye
-svar leses opp i den farten du har valgt. Begge knappene bruker lyden
-som allerede er generert -- ingen ny runde til TTS-modellen -- saa de
-svarer med en gang. Du kan fortsatt klikke selve boblen (eller
-oversettelsen) for aa hore den om igjen som for.
+The lookup is a machine translation of the word alone, without the
+sentence around it, so it is meant as a hint -- not a dictionary. The box
+also says so. The same word is only looked up once; after that the answer
+is kept in memory (both in the browser and in the server's translation
+cache).
 
 
-Ordtrening -- ov inn ord med spaced repetition
-===============================================
+Practise pronunciation: hear it again, and slower
+=================================================
 
-Tredje knapp i headeren ("Ordtrening") er en kortstokk med vanlige ord
-og fraser. Du ser ordet paa tsjetsjensk, kan trykke paa kortet for aa
-hore det (samme lokale TTS som ellers i appen, med de samme knappene for
-aa gjenta og spille sakte), og trykker "Vis oversettelse" naar du har
-proevd aa huske det selv.
+Under every Chechen text -- both in the chat and in the translator panel
+-- there are two buttons: an arrow that replays the audio, and a turtle
+that plays it slowly (0.7x) so you can catch the individual sounds.
 
-Deretter sier du hvor godt det satt:
-
-    Igjen      satt ikke -- kortet kommer opp igjen i denne okten
-    Vanskelig  husket det saavidt -- kort intervall
-    Bra        husket det -- intervallet vokser (1 dag, 3 dager, ...)
-    Lett       satt umiddelbart -- lengre hopp
-
-Planleggingen er en forenklet SM-2, den klassiske spaced
-repetition-algoritmen: hvert kort har en letthetsfaktor som justeres
-opp naar kortet sitter og ned naar det ikke gjor det, og intervallet
-ganges med den. Ord du sliter med kommer dermed ofte tilbake, mens de
-du kan dukker opp sjeldnere -- det er den delen som gjor at ord
-faktisk fester seg.
-
-Kort-ikonet i headeren viser hvor mange kort som skal repeteres i dag;
-trykk paa tallet for aa gaa rett til okten. Er du ferdig for i dag, sier
-modusen fra naar neste repetisjon kommer.
-
-Repetisjons-planen ligger i nettleseren (localStorage), som samtalen og
-ovingsrekken -- ingen konto, ingen database, ingenting sendes til noen
-server. Et repetert kort teller ogsaa i ovingsrekken.
+The slow setting applies to the whole app and is remembered for next
+time, so new replies are also read at the speed you have chosen. Both
+buttons use the audio that has already been generated -- no new round to
+the TTS model -- so they respond immediately. You can still click the
+bubble itself (or the translation) to hear it again as before.
 
 
-Rett opp eller utvid kortstokken
-=================================
+Word practice -- learn words with spaced repetition
+===================================================
 
-Kortene ligger i deck.json ved siden av chat_app.py. Aa endre dem
-krever ingen kodeendring:
+The third button in the header ("Ordtrening") is a deck of common words
+and phrases. You see the word in Chechen, can tap the card to hear it
+(the same local TTS as elsewhere in the app, with the same buttons to
+replay and play slowly), and press "Show translation" once you have tried
+to remember it yourself.
+
+Then you say how well it stuck:
+
+    Again   didn't stick -- the card comes back in this session
+    Hard    barely remembered it -- short interval
+    Good    remembered it -- the interval grows (1 day, 3 days, ...)
+    Easy    came instantly -- longer jumps
+
+Scheduling is a simplified SM-2, the classic spaced repetition
+algorithm: each card has an ease factor that is adjusted up when the card
+sticks and down when it doesn't, and the interval is multiplied by it.
+Words you struggle with therefore come back often, while those you know
+appear less often -- that is the part that makes words actually stick.
+
+The card icon in the header shows how many cards are due today; tap the
+number to go straight to the session. When you are done for today, the
+mode tells you when the next review is.
+
+The review schedule is stored in the browser (localStorage), like the
+conversation and the practice streak -- no account, no database, nothing
+is sent to any server. A reviewed card also counts towards the streak.
+
+
+Correct or expand the deck
+==========================
+
+The cards are in deck.json next to chat_app.py. Changing them requires no
+code change:
 
     {
       "cards": [
         {
           "id": "good-morning",
-          "che": "<tsjetsjensk>",
-          "no": "<norsk>",
-          "en": "<engelsk>",
+          "che": "<Chechen>",
+          "no": "<Norwegian>",
+          "en": "<English>",
           "category": "greetings"
         }
       ]
     }
 
-  - "id" er nokkelen repetisjons-planen lagres under i nettleseren.
-    Endrer du en id, starter det kortet paa nytt for alle som allerede
-    har ovd paa det -- la den staa naar du bare retter teksten.
-  - "category" er valgfri og vises som en liten overskrift paa kortet.
-    Kjente verdier: greetings, courtesy, family, everyday, numbers.
-    Andre verdier vises som de er.
-  - Kort som mangler felt, eller har en id som er brukt fra for, hoppes
-    over (serveren sier fra i terminalen).
-  - Endringer leses inn naar appen starter, saa start den paa nytt
-    etterpaa.
+  - "id" is the key the review schedule is stored under in the browser.
+    If you change an id, that card starts over for everyone who has
+    already practised it -- leave it alone when you are only correcting
+    the text.
+  - "category" is optional and shown as a small heading on the card.
+    Known values: greetings, courtesy, family, everyday, numbers.
+    Other values are shown as they are.
+  - Cards that are missing fields, or have an id that has already been
+    used, are skipped (the server reports it in the terminal).
+  - Changes are loaded when the app starts, so restart it afterwards.
 
-Startkortstokken er bevisst liten (32 kort), og alle oppforingene er
-hentet fra de samme verifiserte oversettelsene som glossary.json -- ikke
-fra maskinoversettelse. Et feil kort er verre enn ingen kort her:
-spaced repetition driller det aktivt inn til du husker det. Er du
-tsjetsjensktalende og ser en feil, eller vil utvide kortstokken: rett
-i deck.json og send en pull request, akkurat som med ordlisten.
+The starter deck is deliberately small (32 cards), and all entries are
+taken from the same verified translations as glossary.json -- not from
+machine translation. A wrong card is worse than no card here: spaced
+repetition actively drills it in until you remember it. If you speak
+Chechen and see an error, or want to expand the deck: fix it in deck.json
+and send a pull request, just as with the glossary.
 
 
-Grammatikk -- kort referanse for kasus og ergativitet
-======================================================
+Grammar -- short reference for cases and ergativity
+===================================================
 
-Femte knapp i headeren ("Grammatikk") er en liten, statisk
-grammatikkreferanse: noen faa emner om det tsjetsjenske kasussystemet
-og ergativitet, hvert med en kort forklaring og eksempelfraser du kan
-trykke paa for aa hore. Ment som en innfoering, ikke en fullstendig
-grammatikkbok.
+The fifth button in the header ("Grammatikk") is a small, static grammar
+reference: a few topics on the Chechen case system and ergativity, each
+with a short explanation and example phrases you can tap to hear. Meant
+as an introduction, not a complete grammar book.
 
-Emnene ligger i grammar.json ved siden av chat_app.py. Aa rette eller
-utvide dem krever ingen kodeendring:
+The topics are in grammar.json next to chat_app.py. Correcting or
+expanding them requires no code change:
 
     {
       "topics": [
         {
           "id": "genitive-case",
-          "title": { "no": "<tittel paa norsk>", "en": "<tittel paa engelsk>" },
-          "explanation": { "no": "<forklaring paa norsk>", "en": "<forklaring paa engelsk>" },
+          "title": { "no": "<title in Norwegian>", "en": "<title in English>" },
+          "explanation": { "no": "<explanation in Norwegian>", "en": "<explanation in English>" },
           "examples": [
             {
-              "che": "<tsjetsjensk>",
-              "no": "<norsk>",
-              "en": "<engelsk>",
+              "che": "<Chechen>",
+              "no": "<Norwegian>",
+              "en": "<English>",
               "note": { "no": "<valgfri merknad>", "en": "<optional note>" }
             }
           ]
@@ -284,150 +282,149 @@ utvide dem krever ingen kodeendring:
       ]
     }
 
-  - "id" maa vaere unik. Emner uten gyldig tittel/forklaring paa begge
-    spraak, eller uten minst ett gyldig eksempel, hoppes over (serveren
-    sier fra i terminalen).
-  - "note" per eksempel er valgfritt og vises som en liten kursiv
-    merknad, nyttig for aa peke ut akkurat hvilken endelse/ord
-    eksempelet illustrerer.
-  - Endringer leses inn naar appen starter, saa start den paa nytt
-    etterpaa.
+  - "id" must be unique. Topics without a valid title/explanation in both
+    languages, or without at least one valid example, are skipped (the
+    server reports it in the terminal).
+  - "note" per example is optional and shown as a small note in italics,
+    useful for pointing out exactly which ending/word the example
+    illustrates.
+  - Changes are loaded when the app starts, so restart it afterwards.
 
-Akkurat som deck.json er eksemplene hentet fra de samme verifiserte
-oversettelsene som glossary.json, ikke fra maskinoversettelse eller
-oppdiktede boyningsformer -- en feil grammatikkforklaring er verre enn
-ingen. Er du tsjetsjensktalende og ser en feil, eller vil utvide
-referansen med flere emner: rett i grammar.json og send en pull
-request, akkurat som med ordlisten og kortstokken.
-
-
-Ordbok -- bla og sok i alt verifisert innhold
-==============================================
-
-Sjette knapp i headeren ("Ordbok") er en sokbar, filtrerbar liste av
-alt hand-verifisert tsjetsjensk innhold appen har -- kortstokken
-(deck.json) og ordlisten (glossary.json) slaatt sammen til en enkelt
-liste, uten duplikater. Til forskjell fra Ordtrening (aktiv repetisjon,
-ett kort av gangen) og Grammatikk (forklarende lesestoff) er dette et
-rent oppslagsverk: du soker eller filtrerer paa kategori for aa finne
-et ord du lurer paa, ikke jobber deg gjennom en okt.
-
-Hver oppforing viser tsjetsjensk tekst (med samme avspilling og
-kyrillisk/latinsk skriftbryter som resten av appen, og trykkbare ord for
-oppslag), oversettelsen i valgt sprak, og kategori naar den er kjent.
-Listen hentes en gang fra /dictionary og bygges server-side i
-dictionary.py -- ingen maskinoversettelse er involvert, kun de samme
-verifiserte kildene som Ordtrening og Grammatikk allerede bruker.
+Just like deck.json, the examples are taken from the same verified
+translations as glossary.json, not from machine translation or made-up
+inflected forms -- a wrong grammar explanation is worse than none. If you
+speak Chechen and see an error, or want to expand the reference with more
+topics: fix it in grammar.json and send a pull request, just as with the
+glossary and the deck.
 
 
-Fremgang -- se hvor langt du har kommet
-=========================================
+Dictionary -- browse and search all verified content
+====================================================
 
-Sjuende knapp i headeren ("Fremgang") er en ren lesevisning over
-fremgangen din i Ordtrening: hvor mange av kortene i kortstokken du har
-ovd minst en gang, en grov nytt/under innlæring/godt lært-fordeling
-(basert paa SM-2-intervallet -- 21+ dager regnes som godt lært), en
-fremgangslinje per kategori, og en liten kalender over de siste 28
-dagene som viser hvilke dager du har ovd.
+The sixth button in the header ("Ordbok") is a searchable, filterable
+list of all the hand-verified Chechen content in the app -- the deck
+(deck.json) and the glossary (glossary.json) merged into a single list,
+without duplicates. Unlike Word practice (active repetition, one card at
+a time) and Grammar (explanatory reading), this is a pure reference work:
+you search or filter by category to find a word you are wondering about,
+rather than working through a session.
 
-Alt er utledet av det appen allerede lagrer i nettleseren for
-Ordtrening (repetisjons-planen og ovingsloggen) -- ingen ny server-
-tilstand, og ingenting sendes noe sted. Visningen er derfor trygg aa
-apne selv om du aldri har ovd: den viser da bare at ingenting er ovd
-enna.
-
-
-Samtalen huskes, og du far en ovingsrekke
-==========================================
-
-Chatten lagres i nettleseren (localStorage), saa du kan laste siden
-paa nytt -- eller lukke og aapne PWA-en paa telefonen -- uten aa miste
-samtalen. Modusen (Assistent/Oversetter/Ordtrening) og sprakvalget
-huskes ogsaa.
-
-I headeren vises en ovingsrekke (flamme-ikonet): antall dager paa rad
-du har sendt minst en melding eller repetert et kort i ordtreningen.
-Rekken staar saa lenge du ovde i dag eller i gaar, og nullstilles forst
-naar du hopper over en hel dag. Paa en datamaskin kan du holde
-musepekeren over tallet for aa se naar du sist ovde.
-
-Trykk papirkurv-ikonet i headeren for aa slette den lagrede samtalen og
-starte paa nytt. Ovingsrekken beholdes.
-
-Alt dette ligger bare paa din egen enhet -- ingenting sendes til noen
-server, og det trengs hverken konto eller database. Bruker du nettleseren
-i privat modus (eller har slaatt av lagring), fungerer appen som for,
-den husker bare ingenting.
+Each entry shows the Chechen text (with the same playback and
+Cyrillic/Latin script switch as the rest of the app, and tappable words
+for lookup), the translation in the selected language, and the category
+when known. The list is fetched once from /dictionary and built
+server-side in dictionary.py -- no machine translation is involved, only
+the same verified sources that Word practice and Grammar already use.
 
 
-Test paa mobil (iPhone/Android)
-================================
+Progress -- see how far you have come
+=====================================
 
-Appen er en PWA (Progressive Web App) -- du kan legge den til paa
-hjem-skjermen paa telefonen din, saa apner den som en egen app uten
-nettleser-rammer rundt.
+The seventh button in the header ("Fremgang") is a read-only view of your
+progress in Word practice: how many of the cards in the deck you have
+practised at least once, a rough new/learning/well learned breakdown
+(based on the SM-2 interval -- 21+ days counts as well learned), a
+progress bar per category, and a small calendar of the last 28 days
+showing which days you have practised.
 
-1. Kjor "python chat_app.py" paa PC-en din som vanlig.
-2. Finn PC-ens lokale IP-adresse:
-     Windows (PowerShell): ipconfig   -- se etter "IPv4 Address"
-     (macOS/Linux: ifconfig eller ip addr)
-   Den ser typisk ut som 192.168.1.XX eller 10.0.0.XX.
-3. Sorg for at telefonen er paa SAMME wifi-nettverk som PC-en.
-4. Apne http://<PC-ens-IP>:5000 i telefonens nettleser, f.eks.
+Everything is derived from what the app already stores in the browser for
+Word practice (the review schedule and the practice log) -- no new server
+state, and nothing is sent anywhere. The view is therefore safe to open
+even if you have never practised: it then just shows that nothing has
+been practised yet.
+
+
+The conversation is remembered, and you get a practice streak
+=============================================================
+
+The chat is saved in the browser (localStorage), so you can reload the
+page -- or close and reopen the PWA on your phone -- without losing the
+conversation. The mode (Assistant/Translator/Word practice) and the
+language choice are remembered too.
+
+The header shows a practice streak (flame icon): the number of days in a
+row you have sent at least one message or reviewed a card in word
+practice. The streak stands as long as you practised today or yesterday,
+and is only reset when you skip a whole day. On a computer you can hover
+the mouse over the number to see when you last practised.
+
+Tap the trash can icon in the header to delete the saved conversation and
+start over. The practice streak is kept.
+
+All of this stays only on your own device -- nothing is sent to any
+server, and neither an account nor a database is needed. If you use the
+browser in private mode (or have turned off storage), the app works as
+before, it just doesn't remember anything.
+
+
+Testing on mobile (iPhone/Android)
+==================================
+
+The app is a PWA (Progressive Web App) -- you can add it to your phone's
+home screen, and it then opens as its own app without browser frames
+around it.
+
+1. Run "python chat_app.py" on your PC as usual.
+2. Find the PC's local IP address:
+     Windows (PowerShell): ipconfig   -- look for "IPv4 Address"
+     (macOS/Linux: ifconfig or ip addr)
+   It typically looks like 192.168.1.XX or 10.0.0.XX.
+3. Make sure the phone is on the SAME Wi-Fi network as the PC.
+4. Open http://<PC-IP>:5000 in the phone's browser, e.g.
      http://192.168.1.23:5000
-5. iPhone (Safari): trykk Del-knappen -> "Legg til paa Hjem-skjerm".
-   Android (Chrome): du far vanligvis et "Installer app"-forslag
-   automatisk, eller via meny -> "Installer app".
+5. iPhone (Safari): tap the Share button -> "Add to Home Screen".
+   Android (Chrome): you usually get an "Install app" suggestion
+   automatically, or via the menu -> "Install app".
 
-Appen apner seg na som et eget ikon fra hjem-skjermen, akkurat som en
-vanlig app.
+The app now opens from its own icon on the home screen, just like a
+normal app.
 
-VIKTIG for mikrofonen paa LAN-IP: nettleseren krever en "sikker
-kontekst" (HTTPS, eller "localhost") for aa gi tilgang til
-mikrofonen -- vanlig http://<LAN-IP> regnes IKKE som sikkert, saa
-mikrofon-knappen vil feile med noe sant som "Fikk ikke tilgang til
-mikrofonen: ... getUserMedia" naar du tester slik. To losninger:
+IMPORTANT for the microphone on a LAN IP: the browser requires a "secure
+context" (HTTPS, or "localhost") to give access to the microphone --
+plain http://<LAN-IP> is NOT considered secure, so the microphone button
+will fail with something like "Could not access the microphone: ...
+getUserMedia" when you test this way. Two solutions:
 
-  a) Bruk ngrok-lenken (se under) paa telefonen istedenfor LAN-IP-en
-     -- ngrok gir ekte HTTPS, saa dette fungerer garantert.
+  a) Use the ngrok link (see below) on the phone instead of the LAN IP
+     -- ngrok gives real HTTPS, so this is guaranteed to work.
 
-  b) Start serveren med et selvsignert HTTPS-sertifikat istedenfor:
+  b) Start the server with a self-signed HTTPS certificate instead:
        pip install cryptography
        Windows (PowerShell): $env:USE_HTTPS="1"; python chat_app.py
        macOS/Linux: USE_HTTPS=1 python chat_app.py
-     Apne deretter https://<PC-ens-IP>:5000 (merk https, ikke http).
-     Safari vil vise en sikkerhetsadvarsel forste gang siden
-     sertifikatet ikke er fra en klarert utsteder -- trykk "Vis
-     detaljer" -> "Besok dette nettstedet" for aa fortsette. OBS:
-     hvorvidt dette faktisk laser opp mikrofontilgang varierer noe
-     mellom iOS-versjoner (Safari er strengere enn Chrome om hva som
-     telles som "sikkert nok" for selvsignerte sertifikater) -- funker
-     det ikke, bruk alternativ (a) istedenfor.
+     Then open https://<PC-IP>:5000 (note https, not http).
+     Safari will show a security warning the first time since the
+     certificate is not from a trusted issuer -- tap "Show Details" ->
+     "Visit this website" to continue. NOTE: whether this actually
+     unlocks microphone access varies somewhat between iOS versions
+     (Safari is stricter than Chrome about what counts as "secure enough"
+     for self-signed certificates) -- if it doesn't work, use option (a)
+     instead.
 
 
-Del appen med andre (test utenfor eget nettverk)
-=================================================
+Share the app with others (testing outside your own network)
+============================================================
 
-Appen krever at Ollama (LLM-en) og TTS-modellen kjorer et sted --
-akkurat na er det din PC. Den enkleste og helt gratis maaten aa la
-andre teste den paa, uten aa sette opp noen server, er en midlertidig
-tunnel som peker til din PC:
+The app requires Ollama (the LLM) and the TTS model to be running
+somewhere -- right now that is your PC. The easiest and completely free
+way to let others test it, without setting up any server, is a temporary
+tunnel pointing to your PC:
 
-1. Sorg for at "python chat_app.py" kjorer.
-2. Installer ngrok (gratis): https://ngrok.com/download
-3. Kjor i en egen terminal:
+1. Make sure "python chat_app.py" is running.
+2. Install ngrok (free): https://ngrok.com/download
+3. Run in a separate terminal:
      ngrok http 5000
-4. ngrok gir deg en offentlig lenke (f.eks. https://abcd1234.ngrok-free.app)
-   -- del den med den du vil skal teste appen.
+4. ngrok gives you a public link (e.g. https://abcd1234.ngrok-free.app)
+   -- share it with whoever you want to test the app.
 
-Viktig: din PC og "python chat_app.py" maa fortsatt kjore mens noen
-tester -- ngrok tunnelerer bare til din maskin, den kjorer ikke
-appen for deg. Lenken er ogsaa midlertidig og endrer seg hver gang du
-starter ngrok paa nytt (med mindre du oppgraderer til et betalt
-ngrok-abonnement for en fast lenke).
+Important: your PC and "python chat_app.py" must still be running while
+someone is testing -- ngrok only tunnels to your machine, it does not run
+the app for you. The link is also temporary and changes every time you
+restart ngrok (unless you upgrade to a paid ngrok subscription for a
+fixed link).
 
-For en permanent, alltid-paa lasning (uten at din PC ma vaere paa)
-kreves ekte hosting i skyen -- det er et storre steg som enten
-koster litt (en liten server med nok RAM til Ollama) eller krever
-aa bytte LLM-motor for produksjon. Ta det opp separat naar du er
-klar for det.
+For a permanent, always-on solution (without your PC having to be on),
+real cloud hosting is required -- that is a bigger step that either costs
+a little (a small server with enough RAM for Ollama) or requires switching
+the LLM engine for production. Bring it up separately when you are ready
+for it.
